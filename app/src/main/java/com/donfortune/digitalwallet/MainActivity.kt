@@ -284,6 +284,8 @@ private fun WalletApp() {
                     onDismiss = { selectedService = null },
                     onComplete = { amount, target, isCredit ->
                         if (isDemoSession) { if (isCredit) balance += amount else balance -= amount }
+                        val transactionDate = java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(java.util.Date())
+                        val withdrawalReference = if (service.name == "Withdraw") "DEMO-WD-${System.currentTimeMillis()}" else null
                         transactions.add(
                             0,
                             WalletTransaction(
@@ -292,15 +294,14 @@ private fun WalletApp() {
                                 amount = amount,
                                 isCredit = isCredit,
                                 status = "Demo · Not processed",
-                                reference = if (service.name == "Withdraw") "DEMO-WD-${System.currentTimeMillis()}" else null,
-                                dateTime = java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(java.util.Date())
+                                reference = withdrawalReference,
+                                dateTime = transactionDate
                             )
                         )
                         selectedService = null
-                        if (service.name == "Withdraw") {
+                        if (service.name == "Withdraw" && withdrawalReference != null) {
                             transactionReceipt = TransactionReceipt(
-                                "Withdrawal", amount, "DEMO-WD-${System.currentTimeMillis()}",
-                                java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(java.util.Date()),
+                                "Withdrawal", amount, withdrawalReference, transactionDate,
                                 "Bank withdrawal · Demo", "Demo · Not processed",
                                 "This is a demonstration receipt only. No withdrawal request was sent to a bank and no funds were transferred."
                             )
@@ -849,7 +850,8 @@ private fun ActivityScreen(
             transactions.forEach { transaction ->
                 Card(
                     onClick = { onReceiptClick(transaction) },
-                    enabled = transaction.reference != null && transaction.status.startsWith("Successful"),
+                    enabled = transaction.reference != null &&
+                        (transaction.status.startsWith("Successful") || transaction.title == "Withdraw"),
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = Color.White),
                     shape = RoundedCornerShape(16.dp)
