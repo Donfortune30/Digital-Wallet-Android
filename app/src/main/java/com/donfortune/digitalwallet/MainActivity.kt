@@ -37,6 +37,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -91,10 +93,8 @@ private fun WalletApp() {
     var balance by remember { mutableStateOf(125000.0) }
     val transactions = remember { mutableStateListOf<WalletTransaction>() }
     var currentUser by remember { mutableStateOf<String?>(null) }
-    var registeredName by remember { mutableStateOf("") }
-    var registeredEmail by remember { mutableStateOf("") }
-    var registeredPhone by remember { mutableStateOf("") }
-    var registeredPassword by remember { mutableStateOf("") }
+    var authToken by remember { mutableStateOf<String?>(null) }
+    var isDemoSession by remember { mutableStateOf(false) }
 
     MaterialTheme(
         colorScheme = lightColorScheme(
@@ -107,24 +107,25 @@ private fun WalletApp() {
         if (currentUser == null) {
             AuthScreen(
                 onRegister = { name, email, phone, password ->
-                    registeredName = name
-                    registeredEmail = email.lowercase(Locale.US)
-                    registeredPhone = phone
-                    registeredPassword = password
-                    currentUser = name
+                    val session = WalletApi.register(name, email, phone, password)
+                    authToken = session.token
+                    currentUser = session.fullName
+                    isDemoSession = false
+                    balance = WalletApi.getWalletBalance(session.token)
                 },
                 onLogin = { identifier, password ->
-                    val normalized = identifier.trim().lowercase(Locale.US)
-                    if (password == registeredPassword && password.isNotBlank() &&
-                        (normalized == registeredEmail || identifier.trim() == registeredPhone)
-                    ) {
-                        currentUser = registeredName
-                        true
-                    } else {
-                        false
-                    }
+                    val session = WalletApi.login(identifier, password)
+                    authToken = session.token
+                    currentUser = session.fullName
+                    isDemoSession = false
+                    balance = WalletApi.getWalletBalance(session.token)
                 },
-                onExploreDemo = { currentUser = "Demo customer" }
+                onExploreDemo = {
+                    authToken = null
+                    isDemoSession = true
+                    currentUser = "Demo customer"
+                    balance = 125000.0
+                }
             )
         } else {
         Scaffold(
@@ -146,6 +147,7 @@ private fun WalletApp() {
                 "Home" -> HomeScreen(
                     padding = padding,
                     balance = balance,
+                    isDemoSession = isDemoSession,
                     onServiceSelected = { selectedService = it }
                 )
                 "Activity" -> ActivityScreen(padding, transactions)
@@ -159,7 +161,7 @@ private fun WalletApp() {
                 balance = balance,
                 onDismiss = { selectedService = null },
                 onComplete = { amount, target, isCredit ->
-                    if (isCredit) balance += amount else balance -= amount
+                    if (isDemoSession) { if (isCredit) balance += amount else balance -= amount }
                     transactions.add(
                         0,
                         WalletTransaction(
@@ -179,8 +181,8 @@ private fun WalletApp() {
 
 @Composable
 private fun AuthScreen(
-    onRegister: (String, String, String, String) -> Unit,
-    onLogin: (String, String) -> Boolean,
+    onRegister: suspend (String, String, String, String) -> Unit,
+    onLogin: suspend (String, String) -> Unit,
     onExploreDemo: () -> Unit
 ) {
     var isRegister by remember { mutableStateOf(false) }
@@ -191,6 +193,8 @@ private fun AuthScreen(
     var confirmPassword by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    var isLoading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -263,21 +267,18 @@ private fun AuthScreen(
                     isRegister && name.trim().length < 2 -> message = "Enter your full name."
                     isRegister && !validEmail -> message = "Enter a valid email address."
                     isRegister && !WalletValidation.isValidPhoneNumber(phone) -> message = "Enter a valid 11-digit phone number."
-                    password.length < 8 -> message = "Password must contain at least 8 characters."
+                    password.length < 10 -> message = "Password must contain at least 10 characters."
                     isRegister && password != confirmPassword -> message = "Passwords do not match."
-                    isRegister -> onRegister(name.trim(), emailOrPhone.trim(), phone, password)
+                    isRegister -> scope.launch { isLoading = true; try { onRegister(name.trim(), emailOrPhone.trim(), phone, password) } catch (error: Exception) { message = error.message ?: "Registration failed. Please try again." } finally { isLoading = false } }
                     emailOrPhone.isBlank() -> message = "Enter your email or phone number."
-                    else -> {
-                        if (!onLogin(emailOrPhone, password)) {
-                            message = "No matching demo account. Check your details or register first."
-                        }
-                    }
+                    else -> scope.launch { isLoading = true; try { onLogin(emailOrPhone, password) } catch (error: Exception) { message = error.message ?: "Login failed. Please check your details." } finally { isLoading = false } }
                 }
             },
             modifier = Modifier.fillMaxWidth(),
+            enabled = !isLoading,
             colors = ButtonDefaults.buttonColors(containerColor = Teal)
         ) {
-            Text(if (isRegister) "Create account" else "Login", color = Color.White)
+            Text(if (isLoading) "Connecting..." else if (isRegister) "Create account" else "Login", color = Color.White)
         }
         TextButton(onClick = {
             isRegister = !isRegister
@@ -290,7 +291,7 @@ private fun AuthScreen(
         }
         Spacer(Modifier.height(18.dp))
         Text(
-            "DEMO AUTHENTICATION · Accounts exist only in this app session. Secure server registration and login will be added with the backend.",
+            "SECURE BACKEND AUTHENTICATION · Your account is registered and verified by the wallet server. Wallet services are still in prototype mode.",
             color = Muted, fontSize = 11.sp
         )
     }
@@ -300,6 +301,7 @@ private fun AuthScreen(
 private fun HomeScreen(
     padding: PaddingValues,
     balance: Double,
+    isDemoSession: Boolean,
     onServiceSelected: (WalletService) -> Unit
 ) {
     Column(
@@ -324,7 +326,7 @@ private fun HomeScreen(
                 modifier = Modifier.padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("AVAILABLE BALANCE  •  DEMO", color = Color(0xFFD4E4EE), fontSize = 12.sp)
+                Text(if (isDemoSession) "AVAILABLE BALANCE  •  DEMO" else "SERVER BALANCE  •  READ ONLY", color = Color(0xFFD4E4EE), fontSize = 12.sp)
                 Text(
                     "₦${formatMoney(balance)}",
                     color = Color.White,
@@ -594,8 +596,8 @@ private fun ProfileScreen(
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(customerName, color = Ink, fontWeight = FontWeight.SemiBold)
                 Text("Account setup and identity verification will be introduced with the secure backend.", color = Muted)
-                Text("Environment: Prototype", color = Teal, fontWeight = FontWeight.SemiBold)
-                Text("No live financial account is connected.", color = Muted, fontSize = 12.sp)
+                Text(if (customerName == "Demo customer") "Environment: Demo" else "Environment: Backend connected", color = Teal, fontWeight = FontWeight.SemiBold)
+                Text("Payments, transfers and bill services are simulations and do not move real money.", color = Muted, fontSize = 12.sp)
                 TextButton(onClick = onLogout) { Text("Log out", color = Ink) }
             }
         }
