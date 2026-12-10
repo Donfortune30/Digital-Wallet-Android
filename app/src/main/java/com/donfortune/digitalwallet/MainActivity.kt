@@ -167,6 +167,7 @@ private fun WalletApp() {
                 onLogin = { identifier, password ->
                     val session = WalletApi.login(identifier, password)
                     val serverBalance = WalletApi.getWalletBalance(session.token)
+                    refreshServerHistory(session.token)
                     authToken = session.token
                     currentUser = session.fullName
                     isDemoSession = false
@@ -174,6 +175,9 @@ private fun WalletApp() {
                 },
                 onExploreDemo = {
                     authToken = null
+                    serverTransactions.clear()
+                    transactions.clear()
+                    historyError = null
                     isDemoSession = true
                     currentUser = "Demo customer"
                     balance = 125000.0
@@ -212,7 +216,16 @@ private fun WalletApp() {
                     onRefresh = { authToken?.let { token -> scope.launch { refreshServerHistory(token) } } }
                 )
                 "Payments" -> PaymentServicesScreen(padding) { selectedService = it }
-                else -> ProfileScreen(padding, currentUser ?: "Customer") { authToken = null; currentUser = null; isDemoSession = false; balance = 0.0 }
+                else -> ProfileScreen(padding, currentUser ?: "Customer") {
+                    authToken = null
+                    currentUser = null
+                    isDemoSession = false
+                    balance = 0.0
+                    serverTransactions.clear()
+                    transactions.clear()
+                    historyError = null
+                    selectedTab = "Home"
+                }
             }
         }
 
