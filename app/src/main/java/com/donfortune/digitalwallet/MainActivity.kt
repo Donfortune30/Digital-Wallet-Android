@@ -116,10 +116,11 @@ private fun WalletApp() {
                 },
                 onLogin = { identifier, password ->
                     val session = WalletApi.login(identifier, password)
+                    val serverBalance = WalletApi.getWalletBalance(session.token)
                     authToken = session.token
                     currentUser = session.fullName
                     isDemoSession = false
-                    balance = WalletApi.getWalletBalance(session.token)
+                    balance = serverBalance
                 },
                 onExploreDemo = {
                     authToken = null
