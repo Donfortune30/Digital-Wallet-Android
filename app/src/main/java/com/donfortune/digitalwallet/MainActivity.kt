@@ -158,24 +158,45 @@ private fun WalletApp() {
         }
 
         selectedService?.let { service ->
-            ServiceDialog(
-                service = service,
-                balance = balance,
-                onDismiss = { selectedService = null },
-                onComplete = { amount, target, isCredit ->
-                    if (isDemoSession) { if (isCredit) balance += amount else balance -= amount }
-                    transactions.add(
-                        0,
-                        WalletTransaction(
-                            title = service.name,
-                            detail = if (target.isBlank()) "Wallet funding" else target,
-                            amount = amount,
-                            isCredit = isCredit
+            if (service.name == "Add money" && !isDemoSession && authToken != null) {
+                PaystackDepositDialog(
+                    token = authToken!!,
+                    onDismiss = { selectedService = null },
+                    onVerified = { WalletApi.getWalletBalance(authToken!!) },
+                    onDepositComplete = { amount, newBalance ->
+                        balance = newBalance
+                        transactions.add(
+                            0,
+                            WalletTransaction(
+                                title = "Paystack deposit",
+                                detail = "Test payment verified",
+                                amount = amount,
+                                isCredit = true,
+                                status = "Successful · Paystack test"
+                            )
                         )
-                    )
-                    selectedService = null
-                }
-            )
+                    }
+                )
+            } else {
+                ServiceDialog(
+                    service = service,
+                    balance = balance,
+                    onDismiss = { selectedService = null },
+                    onComplete = { amount, target, isCredit ->
+                        if (isDemoSession) { if (isCredit) balance += amount else balance -= amount }
+                        transactions.add(
+                            0,
+                            WalletTransaction(
+                                title = service.name,
+                                detail = if (target.isBlank()) "Wallet funding" else target,
+                                amount = amount,
+                                isCredit = isCredit
+                            )
+                        )
+                        selectedService = null
+                    }
+                )
+            }
         }
         }
     }
@@ -339,7 +360,7 @@ private fun HomeScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
                         onClick = {
-                            onServiceSelected(WalletService("Add money", "＋", "Simulate wallet funding"))
+                            onServiceSelected(WalletService("Add money", "＋", "Paystack test checkout"))
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Teal)
                     ) { Text("＋ Add money", color = Color.White) }
@@ -372,9 +393,9 @@ private fun HomeScreen(
             shape = RoundedCornerShape(18.dp)
         ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Prototype mode", color = Ink, fontWeight = FontWeight.Bold)
+                Text(if (isDemoSession) "Prototype mode" else "Test payment mode", color = Ink, fontWeight = FontWeight.Bold)
                 Text(
-                    "You can explore the forms and simulate transactions. No bank, biller or payment provider is contacted.",
+                    if (isDemoSession) "You can explore the forms and simulate transactions. No bank, biller or payment provider is contacted." else "Wallet deposits use Paystack test checkout and are credited only after server-side payment verification. Transfers and bill services are still simulations.",
                     color = Muted,
                     fontSize = 13.sp
                 )

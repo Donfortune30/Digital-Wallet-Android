@@ -11,6 +11,8 @@ data class AuthSession(
     val fullName: String
 )
 
+data class PaystackCheckout(val reference: String, val authorizationUrl: String)
+
 object WalletApi {
     private const val BASE_URL = "https://digital-wallet-api-0qch.onrender.com"
 
@@ -39,6 +41,31 @@ object WalletApi {
         val balanceKobo = response.optLong("balanceKobo", -1L)
         if (balanceKobo < 0L) throw IllegalStateException("The server returned an invalid wallet balance.")
         return balanceKobo / 100.0
+    }
+
+    suspend fun initializePaystackDeposit(token: String, amountKobo: Long): PaystackCheckout {
+        val response = request(
+            path = "/v1/payments/paystack/initialize",
+            method = "POST",
+            body = JSONObject().put("amountKobo", amountKobo),
+            token = token
+        )
+        val reference = response.optString("reference")
+        val authorizationUrl = response.optString("authorizationUrl")
+        if (reference.isBlank() || !authorizationUrl.startsWith("https://")) {
+            throw IllegalStateException("The payment provider returned an invalid checkout response.")
+        }
+        return PaystackCheckout(reference, authorizationUrl)
+    }
+
+    suspend fun verifyPaystackDeposit(token: String, reference: String): String {
+        val response = request(
+            path = "/v1/payments/paystack/verify",
+            method = "POST",
+            body = JSONObject().put("reference", reference),
+            token = token
+        )
+        return response.optString("status", "pending")
     }
 
     private fun JSONObject.toSession(): AuthSession {
