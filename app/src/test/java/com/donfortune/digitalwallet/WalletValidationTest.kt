@@ -30,5 +30,6 @@ class WalletValidationTest {
         assertFalse(WalletValidation.isValidPhoneNumber("8012345678"))
         assertFalse(WalletValidation.isValidPhoneNumber("0801234567"))
         assertFalse(WalletValidation.isValidPhoneNumber("0801234567A"))
+        assertFalse(WalletValidation.isValidPhoneNumber("06012345678"))
     }
 }
