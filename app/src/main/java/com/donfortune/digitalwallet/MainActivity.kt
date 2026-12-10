@@ -3,7 +3,6 @@ package com.donfortune.digitalwallet
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -33,6 +33,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,23 +43,38 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Locale
 
 private val Ink = Color(0xFF173B57)
 private val Teal = Color(0xFF16A6A1)
 private val Canvas = Color(0xFFF4F7FA)
 private val Muted = Color(0xFF718096)
+private val Success = Color(0xFF16845B)
 
-private data class WalletService(val name: String, val symbol: String, val description: String)
+private data class WalletService(
+    val name: String,
+    val symbol: String,
+    val description: String,
+    val targetLabel: String = "Recipient"
+)
+
+private data class WalletTransaction(
+    val title: String,
+    val detail: String,
+    val amount: Double,
+    val isCredit: Boolean,
+    val status: String = "Successful · Demo"
+)
 
 private val walletServices = listOf(
-    WalletService("Airtime", "📱", "VTU purchase"),
-    WalletService("Data", "🌐", "Data bundles"),
-    WalletService("E-pin", "🎟️", "Digital recharge pins"),
-    WalletService("TV", "📺", "TV subscription"),
-    WalletService("Electricity", "💡", "Buy meter token"),
-    WalletService("Transfer", "↗", "Send to a bank"),
-    WalletService("Withdraw", "🏦", "Withdraw funds"),
-    WalletService("Verify account", "✓", "Check account name")
+    WalletService("Airtime", "▣", "VTU purchase", "Phone number"),
+    WalletService("Data", "◉", "Data bundles", "Phone number"),
+    WalletService("E-pin", "▤", "Digital recharge pins", "Product or recipient"),
+    WalletService("TV", "▣", "TV subscription", "Smartcard / IUC number"),
+    WalletService("Electricity", "ϟ", "Buy meter token", "Meter number"),
+    WalletService("Transfer", "↗", "Send to a bank", "10-digit account number"),
+    WalletService("Withdraw", "⇩", "Withdraw funds", "10-digit account number"),
+    WalletService("Verify account", "✓", "Check account name", "10-digit account number")
 )
 
 class MainActivity : ComponentActivity() {
@@ -72,6 +88,8 @@ class MainActivity : ComponentActivity() {
 private fun WalletApp() {
     var selectedTab by remember { mutableStateOf("Home") }
     var selectedService by remember { mutableStateOf<WalletService?>(null) }
+    var balance by remember { mutableStateOf(125000.0) }
+    val transactions = remember { mutableStateListOf<WalletTransaction>() }
 
     MaterialTheme(
         colorScheme = lightColorScheme(
@@ -97,28 +115,33 @@ private fun WalletApp() {
             }
         ) { padding ->
             when (selectedTab) {
-                "Home" -> HomeScreen(padding, onServiceSelected = { selectedService = it })
-                "Activity" -> ActivityScreen(padding)
+                "Home" -> HomeScreen(
+                    padding = padding,
+                    balance = balance,
+                    onServiceSelected = { selectedService = it }
+                )
+                "Activity" -> ActivityScreen(padding, transactions)
                 else -> ProfileScreen(padding)
             }
         }
 
         selectedService?.let { service ->
-            AlertDialog(
-                onDismissRequest = { selectedService = null },
-                title = { Text(service.name) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(service.description)
-                        Text(
-                            "This is a preview screen. Provider connections and real transactions will be added through a secure backend.",
-                            color = Muted
+            ServiceDialog(
+                service = service,
+                balance = balance,
+                onDismiss = { selectedService = null },
+                onComplete = { amount, target, isCredit ->
+                    if (isCredit) balance += amount else balance -= amount
+                    transactions.add(
+                        0,
+                        WalletTransaction(
+                            title = service.name,
+                            detail = if (target.isBlank()) "Wallet funding" else target,
+                            amount = amount,
+                            isCredit = isCredit
                         )
-                        Text("Demo only — no money will move and no provider request is sent.", fontWeight = FontWeight.SemiBold)
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = { selectedService = null }) { Text("Close") }
+                    )
+                    selectedService = null
                 }
             )
         }
@@ -128,6 +151,7 @@ private fun WalletApp() {
 @Composable
 private fun HomeScreen(
     padding: PaddingValues,
+    balance: Double,
     onServiceSelected: (WalletService) -> Unit
 ) {
     Column(
@@ -153,10 +177,17 @@ private fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text("AVAILABLE BALANCE  •  DEMO", color = Color(0xFFD4E4EE), fontSize = 12.sp)
-                Text("₦125,000.00", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "₦${formatMoney(balance)}",
+                    color = Color.White,
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
-                        onClick = { onServiceSelected(WalletService("Add money", "＋", "Wallet funding")) },
+                        onClick = {
+                            onServiceSelected(WalletService("Add money", "＋", "Simulate wallet funding"))
+                        },
                         colors = ButtonDefaults.buttonColors(containerColor = Teal)
                     ) { Text("＋ Add money", color = Color.White) }
                     OutlinedButton(
@@ -178,7 +209,6 @@ private fun HomeScreen(
                             onClick = { onServiceSelected(service) }
                         )
                     }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
         }
@@ -189,9 +219,9 @@ private fun HomeScreen(
             shape = RoundedCornerShape(18.dp)
         ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Your money, in one place", color = Ink, fontWeight = FontWeight.Bold)
+                Text("Prototype mode", color = Ink, fontWeight = FontWeight.Bold)
                 Text(
-                    "Wallet funding, payments and transfers will be connected after the secure transaction foundation is ready.",
+                    "You can explore the forms and simulate transactions. No bank, biller or payment provider is contacted.",
                     color = Muted,
                     fontSize = 13.sp
                 )
@@ -223,7 +253,7 @@ private fun ServiceTile(
                 color = Color(0xFFE8F5F4)
             ) {
                 androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
-                    Text(service.symbol, fontSize = 17.sp)
+                    Text(service.symbol, color = Teal, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -235,16 +265,167 @@ private fun ServiceTile(
 }
 
 @Composable
-private fun ActivityScreen(padding: PaddingValues) {
+private fun ServiceDialog(
+    service: WalletService,
+    balance: Double,
+    onDismiss: () -> Unit,
+    onComplete: (amount: Double, target: String, isCredit: Boolean) -> Unit
+) {
+    var target by remember(service.name) { mutableStateOf("") }
+    var bank by remember(service.name) { mutableStateOf("") }
+    var amountText by remember(service.name) { mutableStateOf("") }
+    var verified by remember(service.name) { mutableStateOf(false) }
+    var message by remember(service.name) { mutableStateOf("") }
+
+    val isVerify = service.name == "Verify account"
+    val isAddMoney = service.name == "Add money"
+    val needsBank = service.name == "Transfer" || service.name == "Withdraw" || isVerify
+    val isCredit = isAddMoney
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(service.name, color = Ink, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(service.description, color = Muted)
+                if (!isAddMoney) {
+                    OutlinedTextField(
+                        value = target,
+                        onValueChange = {
+                            target = it
+                            verified = false
+                            message = ""
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(service.targetLabel) },
+                        singleLine = true
+                    )
+                }
+                if (needsBank) {
+                    OutlinedTextField(
+                        value = bank,
+                        onValueChange = {
+                            bank = it
+                            verified = false
+                            message = ""
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Bank name") },
+                        singleLine = true
+                    )
+                }
+                if (!isVerify) {
+                    OutlinedTextField(
+                        value = amountText,
+                        onValueChange = { amountText = it.filter { char -> char.isDigit() || char == '.' } },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Amount (₦)") },
+                        singleLine = true
+                    )
+                }
+                if (isVerify && verified) {
+                    Text("DEMO MATCH: Alex Demo Customer", color = Success, fontWeight = FontWeight.SemiBold)
+                    Text("This is a sample result, not a bank/provider verification.", color = Muted, fontSize = 12.sp)
+                }
+                if (message.isNotBlank()) {
+                    Text(message, color = Color(0xFFB54747), fontSize = 12.sp)
+                }
+                Text(
+                    "DEMO ONLY · No real payment or bank request is sent.",
+                    color = Muted,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        },
+        confirmButton = {
+            if (isVerify) {
+                Button(
+                    onClick = {
+                        if (!WalletValidation.isValidAccountNumber(target)) {
+                            message = "Enter a valid 10-digit account number."
+                        } else if (bank.isBlank()) {
+                            message = "Enter the bank name."
+                        } else {
+                            verified = true
+                            message = ""
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Teal)
+                ) { Text("Verify (demo)") }
+            } else {
+                Button(
+                    onClick = {
+                        val amount = WalletValidation.parseAmount(amountText)
+                        when {
+                            amount == null -> message = "Enter an amount greater than zero."
+                            !isAddMoney && target.isBlank() -> message = "Enter the required recipient details."
+                            needsBank && bank.isBlank() -> message = "Enter the bank name."
+                            (service.name == "Transfer" || service.name == "Withdraw") &&
+                                !WalletValidation.isValidAccountNumber(target) ->
+                                message = "Account number must contain exactly 10 digits."
+                            (service.name == "Airtime" || service.name == "Data") &&
+                                !WalletValidation.isValidPhoneNumber(target) ->
+                                message = "Enter a valid 11-digit Nigerian phone number."
+                            !isCredit && amount > balance -> message = "Insufficient demo wallet balance."
+                            else -> onComplete(amount, if (needsBank) "$target · $bank" else target, isCredit)
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Teal)
+                ) { Text(if (isAddMoney) "Add demo funds" else "Simulate payment") }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@Composable
+private fun ActivityScreen(
+    padding: PaddingValues,
+    transactions: List<WalletTransaction>
+) {
     Column(
-        modifier = Modifier.fillMaxSize().padding(padding).padding(22.dp),
+        modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("Activity", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("No transactions yet", color = Ink, fontWeight = FontWeight.SemiBold)
-                Text("Your deposits, bill payments and transfers will appear here.", color = Muted)
+        Text("Your recent wallet activity", color = Muted)
+        if (transactions.isEmpty()) {
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("No transactions yet", color = Ink, fontWeight = FontWeight.SemiBold)
+                    Text("Simulated deposits, bill payments and transfers will appear here.", color = Muted)
+                }
+            }
+        } else {
+            transactions.forEach { transaction ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(transaction.title, color = Ink, fontWeight = FontWeight.SemiBold)
+                            Text(transaction.detail, color = Muted, fontSize = 12.sp)
+                            Text(transaction.status, color = Success, fontSize = 11.sp)
+                        }
+                        Text(
+                            (if (transaction.isCredit) "+" else "−") + "₦" + formatMoney(transaction.amount),
+                            color = if (transaction.isCredit) Success else Ink,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
         }
     }
@@ -258,10 +439,15 @@ private fun ProfileScreen(padding: PaddingValues) {
     ) {
         Text("Profile", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Welcome", color = Ink, fontWeight = FontWeight.SemiBold)
-                Text("Account registration, identity checks and security settings will be added in a later milestone.", color = Muted)
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Demo customer", color = Ink, fontWeight = FontWeight.SemiBold)
+                Text("Account setup and identity verification will be introduced with the secure backend.", color = Muted)
+                Text("Environment: Prototype", color = Teal, fontWeight = FontWeight.SemiBold)
+                Text("No live financial account is connected.", color = Muted, fontSize = 12.sp)
             }
         }
     }
 }
+
+private fun formatMoney(amount: Double): String =
+    String.format(Locale.US, "%,.2f", amount)
