@@ -111,6 +111,7 @@ private fun WalletApp() {
                     authToken = session.token
                     currentUser = session.fullName
                     isDemoSession = false
+                    balance = 0.0
                     balance = WalletApi.getWalletBalance(session.token)
                 },
                 onLogin = { identifier, password ->
@@ -151,7 +152,7 @@ private fun WalletApp() {
                     onServiceSelected = { selectedService = it }
                 )
                 "Activity" -> ActivityScreen(padding, transactions)
-                else -> ProfileScreen(padding, currentUser ?: "Customer") { currentUser = null }
+                else -> ProfileScreen(padding, currentUser ?: "Customer") { authToken = null; currentUser = null; isDemoSession = false; balance = 0.0 }
             }
         }
 
@@ -268,6 +269,7 @@ private fun AuthScreen(
                     isRegister && !validEmail -> message = "Enter a valid email address."
                     isRegister && !WalletValidation.isValidPhoneNumber(phone) -> message = "Enter a valid 11-digit phone number."
                     password.length < 10 -> message = "Password must contain at least 10 characters."
+                    password.length > 72 -> message = "Password must not exceed 72 characters."
                     isRegister && password != confirmPassword -> message = "Passwords do not match."
                     isRegister -> scope.launch { isLoading = true; try { onRegister(name.trim(), emailOrPhone.trim(), phone, password) } catch (error: Exception) { message = error.message ?: "Registration failed. Please try again." } finally { isLoading = false } }
                     emailOrPhone.isBlank() -> message = "Enter your email or phone number."
