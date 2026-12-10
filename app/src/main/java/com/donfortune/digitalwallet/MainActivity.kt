@@ -1,5 +1,6 @@
 package com.donfortune.digitalwallet
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -42,6 +43,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -73,7 +75,9 @@ private data class WalletTransaction(
     val detail: String,
     val amount: Double,
     val isCredit: Boolean,
-    val status: String = "Demo · Not processed"
+    val status: String = "Demo · Not processed",
+    val reference: String? = null,
+    val dateTime: String? = null
 )
 
 private val walletServices = listOf(
@@ -124,7 +128,9 @@ private fun WalletApp() {
                         "pending" -> "Pending · Paystack test"
                         "failed" -> "Failed · Paystack test"
                         else -> "${record.status.replaceFirstChar { it.uppercase() }} · Paystack test"
-                    }
+                    },
+                    reference = record.reference,
+                    dateTime = record.createdAt.replace('T', ' ').take(16)
                 )
             })
             historyUpdatedAt = java.text.SimpleDateFormat("hh:mm a", Locale.getDefault()).format(java.util.Date())
@@ -220,7 +226,16 @@ private fun WalletApp() {
                     error = historyError,
                     updatedAt = historyUpdatedAt,
                     refreshMessage = historyRefreshMessage,
-                    onRefresh = { authToken?.let { token -> scope.launch { refreshServerHistory(token) } } }
+                    onRefresh = { authToken?.let { token -> scope.launch { refreshServerHistory(token) } } },
+                    onReceiptClick = { transaction ->
+                        if (transaction.reference != null && transaction.status.startsWith("Successful")) {
+                            depositReceipt = DepositReceipt(
+                                amount = transaction.amount,
+                                reference = transaction.reference,
+                                dateTime = transaction.dateTime ?: "Date unavailable"
+                            )
+                        }
+                    }
                 )
                 "Payments" -> PaymentServicesScreen(padding) { selectedService = it }
                 else -> ProfileScreen(padding, currentUser ?: "Customer") {
@@ -285,6 +300,8 @@ private fun DepositReceiptDialog(
     receipt: DepositReceipt,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
+    val shareText = "WALLET DEPOSIT RECEIPT\n\nAmount received: ₦${formatMoney(receipt.amount)}\nPayment method: Paystack test\nStatus: Successful\nDate: ${receipt.dateTime}\nReference: ${receipt.reference}\n\nTest-mode deposit verified by the wallet server."
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Deposit receipt", color = Ink, fontWeight = FontWeight.Bold) },
@@ -302,7 +319,17 @@ private fun DepositReceiptDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onDismiss) { Text("Done") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = {
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "Wallet deposit receipt")
+                        putExtra(Intent.EXTRA_TEXT, shareText)
+                    }
+                    context.startActivity(Intent.createChooser(intent, "Share receipt"))
+                }) { Text("Share receipt", color = Teal) }
+                Button(onClick = onDismiss) { Text("Done") }
+            }
         }
     )
 }
@@ -697,7 +724,8 @@ private fun ActivityScreen(
     error: String?,
     updatedAt: String?,
     refreshMessage: String?,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
+    onReceiptClick: (WalletTransaction) -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(22.dp),
@@ -741,6 +769,8 @@ private fun ActivityScreen(
         } else {
             transactions.forEach { transaction ->
                 Card(
+                    onClick = { onReceiptClick(transaction) },
+                    enabled = transaction.reference != null && transaction.status.startsWith("Successful"),
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = Color.White),
                     shape = RoundedCornerShape(16.dp)
