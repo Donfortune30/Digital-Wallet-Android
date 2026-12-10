@@ -19,6 +19,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
@@ -29,7 +30,7 @@ fun PaystackDepositDialog(
     token: String,
     onDismiss: () -> Unit,
     onVerified: suspend () -> Double,
-    onDepositComplete: (Double) -> Unit
+    onDepositComplete: (Double, Double) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -42,7 +43,7 @@ fun PaystackDepositDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add money · Paystack test") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(androidx.compose.ui.unit.dp(10))) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (reference == null) {
                     Text("Enter an amount to open Paystack's secure test checkout. Minimum ₦100.")
                     OutlinedTextField(
@@ -94,7 +95,7 @@ fun PaystackDepositDialog(
                                 when (WalletApi.verifyPaystackDeposit(token, currentReference)) {
                                     "success" -> {
                                         val newBalance = onVerified()
-                                        onDepositComplete(newBalance)
+                                        onDepositComplete(amountText.toDouble(), newBalance)
                                         onDismiss()
                                     }
                                     "pending" -> message = "Payment is not confirmed yet. Complete checkout and try verification again."
