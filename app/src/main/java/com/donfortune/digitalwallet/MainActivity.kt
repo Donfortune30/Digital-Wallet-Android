@@ -117,7 +117,12 @@ private fun WalletApp() {
                     val normalized = identifier.trim().lowercase(Locale.US)
                     if (password == registeredPassword && password.isNotBlank() &&
                         (normalized == registeredEmail || identifier.trim() == registeredPhone)
-                    ) currentUser = registeredName
+                    ) {
+                        currentUser = registeredName
+                        true
+                    } else {
+                        false
+                    }
                 },
                 onExploreDemo = { currentUser = "Demo customer" }
             )
@@ -175,7 +180,7 @@ private fun WalletApp() {
 @Composable
 private fun AuthScreen(
     onRegister: (String, String, String, String) -> Unit,
-    onLogin: (String, String) -> Unit,
+    onLogin: (String, String) -> Boolean,
     onExploreDemo: () -> Unit
 ) {
     var isRegister by remember { mutableStateOf(false) }
@@ -263,8 +268,9 @@ private fun AuthScreen(
                     isRegister -> onRegister(name.trim(), emailOrPhone.trim(), phone, password)
                     emailOrPhone.isBlank() -> message = "Enter your email or phone number."
                     else -> {
-                        onLogin(emailOrPhone, password)
-                        if (message.isBlank()) message = "No matching demo account. Register first or use demo access."
+                        if (!onLogin(emailOrPhone, password)) {
+                            message = "No matching demo account. Check your details or register first."
+                        }
                     }
                 }
             },
