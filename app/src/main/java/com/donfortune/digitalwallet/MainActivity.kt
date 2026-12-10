@@ -47,11 +47,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
 
-private val Ink = Color(0xFF173B57)
-private val Teal = Color(0xFF16A6A1)
-private val Canvas = Color(0xFFF4F7FA)
-private val Muted = Color(0xFF718096)
-private val Success = Color(0xFF16845B)
+private val Ink = Color(0xFF102A23)
+private val Teal = Color(0xFF00875A)
+private val Canvas = Color(0xFFF7FAF8)
+private val Muted = Color(0xFF5C6F66)
+private val Success = Color(0xFF006644)
+private val KoboGreenLight = Color(0xFF5BC993)
+private val KoboGreenContainer = Color(0xFFD7F2E3)
 
 private data class WalletService(
     val name: String,
@@ -105,10 +107,19 @@ private fun WalletApp() {
 
     MaterialTheme(
         colorScheme = lightColorScheme(
-            primary = Ink,
-            secondary = Teal,
+            primary = Teal,
+            onPrimary = Color.White,
+            primaryContainer = KoboGreenContainer,
+            onPrimaryContainer = Color(0xFF006644),
+            secondary = Color(0xFF006644),
+            onSecondary = Color.White,
             background = Canvas,
-            surface = Color.White
+            onBackground = Ink,
+            surface = Color.White,
+            onSurface = Ink,
+            surfaceVariant = Color(0xFFE9F0EC),
+            onSurfaceVariant = Muted,
+            outline = Color(0xFFC9D6CF)
         )
     ) {
         if (currentUser == null) {
@@ -141,7 +152,7 @@ private fun WalletApp() {
             containerColor = Canvas,
             bottomBar = {
                 NavigationBar(containerColor = Color.White) {
-                    listOf("Home" to "⌂", "Activity" to "↻", "Profile" to "○").forEach { item ->
+                    listOf("Home" to "⌂", "Wallet" to "▣", "Payments" to "▦", "Profile" to "○").forEach { item ->
                         NavigationBarItem(
                             selected = selectedTab == item.first,
                             onClick = { selectedTab = item.first },
@@ -156,10 +167,12 @@ private fun WalletApp() {
                 "Home" -> HomeScreen(
                     padding = padding,
                     balance = balance,
+                    customerName = currentUser ?: "Customer",
                     isDemoSession = isDemoSession,
                     onServiceSelected = { selectedService = it }
                 )
-                "Activity" -> ActivityScreen(padding, transactions)
+                "Wallet" -> ActivityScreen(padding, transactions)
+                "Payments" -> PaymentServicesScreen(padding) { selectedService = it }
                 else -> ProfileScreen(padding, currentUser ?: "Customer") { authToken = null; currentUser = null; isDemoSession = false; balance = 0.0 }
             }
         }
@@ -367,6 +380,7 @@ private fun AuthScreen(
 private fun HomeScreen(
     padding: PaddingValues,
     balance: Double,
+    customerName: String,
     isDemoSession: Boolean,
     onServiceSelected: (WalletService) -> Unit
 ) {
@@ -379,14 +393,14 @@ private fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Good day", color = Muted, fontSize = 14.sp)
-            Text("Your wallet", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text("Hello, ${customerName.substringBefore(' ')} 👋", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("Your KoboPay-style wallet", color = Muted, fontSize = 14.sp)
         }
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = Ink)
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = Teal)
         ) {
             Column(
                 modifier = Modifier.padding(22.dp),
@@ -415,8 +429,8 @@ private fun HomeScreen(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Pay bills & services", color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            walletServices.chunked(2).forEach { pair ->
+            Text("Quick services", color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            walletServices.take(4).chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     pair.forEach { service ->
                         ServiceTile(
@@ -435,12 +449,36 @@ private fun HomeScreen(
             shape = RoundedCornerShape(18.dp)
         ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(if (isDemoSession) "Prototype mode" else "Test payment mode", color = Ink, fontWeight = FontWeight.Bold)
+                Text(if (isDemoSession) "Demo wallet" else "Wallet status", color = Ink, fontWeight = FontWeight.Bold)
                 Text(
                     if (isDemoSession) "You can explore the forms and simulate transactions. No bank, biller or payment provider is contacted." else "Wallet deposits use Paystack test checkout and are credited only after server-side payment verification. Transfers and bill services are still simulations.",
                     color = Muted,
                     fontSize = 13.sp
                 )
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun PaymentServicesScreen(
+    padding: PaddingValues,
+    onServiceSelected: (WalletService) -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(padding)
+            .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text("Payments", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("Choose a service", color = Muted, fontSize = 14.sp)
+        walletServices.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                pair.forEach { service ->
+                    ServiceTile(service, Modifier.weight(1f)) { onServiceSelected(service) }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
@@ -455,7 +493,7 @@ private fun ServiceTile(
     Card(
         onClick = onClick,
         modifier = modifier.height(112.dp),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
@@ -466,7 +504,7 @@ private fun ServiceTile(
             Surface(
                 modifier = Modifier.size(34.dp),
                 shape = RoundedCornerShape(11.dp),
-                color = Color(0xFFE8F5F4)
+                color = KoboGreenContainer
             ) {
                 androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
                     Text(service.symbol, color = Teal, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -609,7 +647,7 @@ private fun ActivityScreen(
         modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Activity", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("Wallet", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Text("Your recent wallet activity", color = Muted)
         if (transactions.isEmpty()) {
             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
