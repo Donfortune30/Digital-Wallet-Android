@@ -4,7 +4,6 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -302,7 +301,7 @@ private fun DepositReceiptDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val shareText = "WALLET DEPOSIT RECEIPT\\n\\nAmount received: ₦${formatMoney(receipt.amount)}\\nPayment method: Paystack test\\nStatus: Successful\\nDate: ${receipt.dateTime}\\nReference: ${receipt.reference}\\n\\nTest-mode deposit verified by the wallet server."
+    val shareText = "WALLET DEPOSIT RECEIPT\n\nAmount received: ₦${formatMoney(receipt.amount)}\nPayment method: Paystack test\nStatus: Successful\nDate: ${receipt.dateTime}\nReference: ${receipt.reference}\n\nTest-mode deposit verified by the wallet server."
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Deposit receipt", color = Ink, fontWeight = FontWeight.Bold) },
