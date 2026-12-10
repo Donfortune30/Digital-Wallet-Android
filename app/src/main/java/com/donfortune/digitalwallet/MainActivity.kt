@@ -158,24 +158,45 @@ private fun WalletApp() {
         }
 
         selectedService?.let { service ->
-            ServiceDialog(
-                service = service,
-                balance = balance,
-                onDismiss = { selectedService = null },
-                onComplete = { amount, target, isCredit ->
-                    if (isDemoSession) { if (isCredit) balance += amount else balance -= amount }
-                    transactions.add(
-                        0,
-                        WalletTransaction(
-                            title = service.name,
-                            detail = if (target.isBlank()) "Wallet funding" else target,
-                            amount = amount,
-                            isCredit = isCredit
+            if (service.name == "Add money" && !isDemoSession && authToken != null) {
+                PaystackDepositDialog(
+                    token = authToken!!,
+                    onDismiss = { selectedService = null },
+                    onVerified = { WalletApi.getWalletBalance(authToken!!) },
+                    onDepositComplete = { amount, newBalance ->
+                        balance = newBalance
+                        transactions.add(
+                            0,
+                            WalletTransaction(
+                                title = "Paystack deposit",
+                                detail = "Test payment verified",
+                                amount = amount,
+                                isCredit = true,
+                                status = "Successful · Paystack test"
+                            )
                         )
-                    )
-                    selectedService = null
-                }
-            )
+                    }
+                )
+            } else {
+                ServiceDialog(
+                    service = service,
+                    balance = balance,
+                    onDismiss = { selectedService = null },
+                    onComplete = { amount, target, isCredit ->
+                        if (isDemoSession) { if (isCredit) balance += amount else balance -= amount }
+                        transactions.add(
+                            0,
+                            WalletTransaction(
+                                title = service.name,
+                                detail = if (target.isBlank()) "Wallet funding" else target,
+                                amount = amount,
+                                isCredit = isCredit
+                            )
+                        )
+                        selectedService = null
+                    }
+                )
+            }
         }
         }
     }
