@@ -73,7 +73,7 @@ private data class WalletTransaction(
     val detail: String,
     val amount: Double,
     val isCredit: Boolean,
-    val status: String = "Successful · Demo"
+    val status: String = "Demo · Not processed"
 )
 
 private val walletServices = listOf(
@@ -100,6 +100,37 @@ private fun WalletApp() {
     var selectedService by remember { mutableStateOf<WalletService?>(null) }
     var balance by remember { mutableStateOf(125000.0) }
     val transactions = remember { mutableStateListOf<WalletTransaction>() }
+    val serverTransactions = remember { mutableStateListOf<WalletTransaction>() }
+    var historyLoading by remember { mutableStateOf(false) }
+    var historyError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    suspend fun refreshServerHistory(token: String) {
+        historyLoading = true
+        historyError = null
+        try {
+            val records = WalletApi.getTransactions(token)
+            serverTransactions.clear()
+            serverTransactions.addAll(records.map { record ->
+                WalletTransaction(
+                    title = "Paystack deposit",
+                    detail = "Ref: ${record.reference} · ${record.createdAt.replace('T', ' ').take(16)}",
+                    amount = record.amountKobo / 100.0,
+                    isCredit = true,
+                    status = when (record.status) {
+                        "successful" -> "Successful · Paystack test"
+                        "pending" -> "Pending · Paystack test"
+                        "failed" -> "Failed · Paystack test"
+                        else -> "${record.status.replaceFirstChar { it.uppercase() }} · Paystack test"
+                    }
+                )
+            })
+        } catch (error: Exception) {
+            historyError = error.message ?: "Could not load transaction history."
+        } finally {
+            historyLoading = false
+        }
+    }
     var currentUser by remember { mutableStateOf<String?>(null) }
     var authToken by remember { mutableStateOf<String?>(null) }
     var isDemoSession by remember { mutableStateOf(false) }
@@ -127,6 +158,7 @@ private fun WalletApp() {
                 onRegister = { name, email, phone, password ->
                     val session = WalletApi.register(name, email, phone, password)
                     val serverBalance = WalletApi.getWalletBalance(session.token)
+                    refreshServerHistory(session.token)
                     authToken = session.token
                     currentUser = session.fullName
                     isDemoSession = false
@@ -135,6 +167,7 @@ private fun WalletApp() {
                 onLogin = { identifier, password ->
                     val session = WalletApi.login(identifier, password)
                     val serverBalance = WalletApi.getWalletBalance(session.token)
+                    refreshServerHistory(session.token)
                     authToken = session.token
                     currentUser = session.fullName
                     isDemoSession = false
@@ -142,6 +175,9 @@ private fun WalletApp() {
                 },
                 onExploreDemo = {
                     authToken = null
+                    serverTransactions.clear()
+                    transactions.clear()
+                    historyError = null
                     isDemoSession = true
                     currentUser = "Demo customer"
                     balance = 125000.0
@@ -171,9 +207,25 @@ private fun WalletApp() {
                     isDemoSession = isDemoSession,
                     onServiceSelected = { selectedService = it }
                 )
-                "Wallet" -> ActivityScreen(padding, transactions)
+                "Wallet" -> ActivityScreen(
+                    padding = padding,
+                    transactions = serverTransactions + transactions,
+                    isDemoSession = isDemoSession,
+                    isLoading = historyLoading,
+                    error = historyError,
+                    onRefresh = { authToken?.let { token -> scope.launch { refreshServerHistory(token) } } }
+                )
                 "Payments" -> PaymentServicesScreen(padding) { selectedService = it }
-                else -> ProfileScreen(padding, currentUser ?: "Customer") { authToken = null; currentUser = null; isDemoSession = false; balance = 0.0 }
+                else -> ProfileScreen(padding, currentUser ?: "Customer") {
+                    authToken = null
+                    currentUser = null
+                    isDemoSession = false
+                    balance = 0.0
+                    serverTransactions.clear()
+                    transactions.clear()
+                    historyError = null
+                    selectedTab = "Home"
+                }
             }
         }
 
@@ -190,16 +242,7 @@ private fun WalletApp() {
                             reference = reference,
                             dateTime = java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(java.util.Date())
                         )
-                        transactions.add(
-                            0,
-                            WalletTransaction(
-                                title = "Paystack deposit",
-                                detail = "Test payment verified",
-                                amount = amount,
-                                isCredit = true,
-                                status = "Successful · Paystack test"
-                            )
-                        )
+                        scope.launch { refreshServerHistory(authToken!!) }
                     }
                 )
             } else {
@@ -641,19 +684,43 @@ private fun ServiceDialog(
 @Composable
 private fun ActivityScreen(
     padding: PaddingValues,
-    transactions: List<WalletTransaction>
+    transactions: List<WalletTransaction>,
+    isDemoSession: Boolean,
+    isLoading: Boolean,
+    error: String?,
+    onRefresh: () -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Wallet", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("Your recent wallet activity", color = Muted)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Wallet", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Text(if (isDemoSession) "Demo activity on this device" else "Your server-backed wallet activity", color = Muted)
+            }
+            if (!isDemoSession) {
+                TextButton(onClick = onRefresh, enabled = !isLoading) {
+                    Text(if (isLoading) "Loading…" else "Refresh", color = Teal)
+                }
+            }
+        }
+        if (error != null) {
+            Text(error, color = Color(0xFFB54747), fontSize = 12.sp)
+        }
         if (transactions.isEmpty()) {
             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("No transactions yet", color = Ink, fontWeight = FontWeight.SemiBold)
-                    Text("Simulated deposits, bill payments and transfers will appear here.", color = Muted)
+                    Text(if (isLoading) "Loading transactions…" else "No transactions yet", color = Ink, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (isDemoSession) "Demo activity will appear here and is not processed."
+                        else "Verified Paystack deposits and their current statuses will appear here.",
+                        color = Muted
+                    )
                 }
             }
         } else {
@@ -670,8 +737,8 @@ private fun ActivityScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(transaction.title, color = Ink, fontWeight = FontWeight.SemiBold)
-                            Text(transaction.detail, color = Muted, fontSize = 12.sp)
-                            Text(transaction.status, color = Success, fontSize = 11.sp)
+                            Text(transaction.detail, color = Muted, fontSize = 11.sp)
+                            Text(transaction.status, color = if (transaction.status.startsWith("Successful")) Success else Muted, fontSize = 11.sp)
                         }
                         Text(
                             (if (transaction.isCredit) "+" else "−") + "₦" + formatMoney(transaction.amount),

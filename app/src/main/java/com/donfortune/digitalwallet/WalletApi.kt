@@ -12,6 +12,12 @@ data class AuthSession(
 )
 
 data class PaystackCheckout(val reference: String, val authorizationUrl: String)
+data class ApiTransaction(
+    val reference: String,
+    val amountKobo: Long,
+    val status: String,
+    val createdAt: String
+)
 
 object WalletApi {
     private const val BASE_URL = "https://digital-wallet-api-0qch.onrender.com"
@@ -41,6 +47,27 @@ object WalletApi {
         val balanceKobo = response.optLong("balanceKobo", -1L)
         if (balanceKobo < 0L) throw IllegalStateException("The server returned an invalid wallet balance.")
         return balanceKobo / 100.0
+    }
+
+    suspend fun getTransactions(token: String): List<ApiTransaction> {
+        val response = request(path = "/v1/transactions?limit=50", token = token)
+        val items = response.optJSONArray("transactions")
+            ?: throw IllegalStateException("The server returned an invalid transaction history.")
+        return buildList {
+            for (index in 0 until items.length()) {
+                val item = items.optJSONObject(index) ?: continue
+                val reference = item.optString("reference")
+                val amountKobo = item.optLong("amountKobo", -1L)
+                if (reference.isNotBlank() && amountKobo > 0L) {
+                    add(ApiTransaction(
+                        reference = reference,
+                        amountKobo = amountKobo,
+                        status = item.optString("status", "pending"),
+                        createdAt = item.optString("createdAt")
+                    ))
+                }
+            }
+        }
     }
 
     suspend fun initializePaystackDeposit(token: String, amountKobo: Long): PaystackCheckout {
