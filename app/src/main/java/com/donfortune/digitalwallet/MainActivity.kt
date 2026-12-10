@@ -60,6 +60,12 @@ private data class WalletService(
     val targetLabel: String = "Recipient"
 )
 
+private data class DepositReceipt(
+    val amount: Double,
+    val reference: String,
+    val dateTime: String
+)
+
 private data class WalletTransaction(
     val title: String,
     val detail: String,
@@ -95,6 +101,7 @@ private fun WalletApp() {
     var currentUser by remember { mutableStateOf<String?>(null) }
     var authToken by remember { mutableStateOf<String?>(null) }
     var isDemoSession by remember { mutableStateOf(false) }
+    var depositReceipt by remember { mutableStateOf<DepositReceipt?>(null) }
 
     MaterialTheme(
         colorScheme = lightColorScheme(
@@ -163,8 +170,13 @@ private fun WalletApp() {
                     token = authToken!!,
                     onDismiss = { selectedService = null },
                     onVerified = { WalletApi.getWalletBalance(authToken!!) },
-                    onDepositComplete = { amount, newBalance ->
+                    onDepositComplete = { amount, newBalance, reference ->
                         balance = newBalance
+                        depositReceipt = DepositReceipt(
+                            amount = amount,
+                            reference = reference,
+                            dateTime = java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(java.util.Date())
+                        )
                         transactions.add(
                             0,
                             WalletTransaction(
@@ -198,8 +210,38 @@ private fun WalletApp() {
                 )
             }
         }
+        depositReceipt?.let { receipt ->
+            DepositReceiptDialog(receipt = receipt, onDismiss = { depositReceipt = null })
+        }
         }
     }
+}
+
+@Composable
+private fun DepositReceiptDialog(
+    receipt: DepositReceipt,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Deposit receipt", color = Ink, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("PAYMENT SUCCESSFUL", color = Success, fontWeight = FontWeight.Bold)
+                Text("Amount received", color = Muted, fontSize = 12.sp)
+                Text("₦${formatMoney(receipt.amount)}", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text("Payment method: Paystack test")
+                Text("Status: Successful")
+                Text("Date: ${receipt.dateTime}")
+                Text("Reference:", color = Muted, fontSize = 12.sp)
+                Text(receipt.reference, color = Ink, fontSize = 12.sp)
+                Text("This receipt confirms a test-mode deposit verified by the wallet server.", color = Muted, fontSize = 11.sp)
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) { Text("Done") }
+        }
+    )
 }
 
 @Composable
