@@ -64,10 +64,14 @@ private data class WalletService(
     val targetLabel: String = "Recipient"
 )
 
-private data class DepositReceipt(
+private data class TransactionReceipt(
+    val transactionType: String,
     val amount: Double,
     val reference: String,
-    val dateTime: String
+    val dateTime: String,
+    val method: String,
+    val status: String,
+    val note: String
 )
 
 private data class WalletTransaction(
@@ -145,7 +149,7 @@ private fun WalletApp() {
     var currentUser by remember { mutableStateOf<String?>(null) }
     var authToken by remember { mutableStateOf<String?>(null) }
     var isDemoSession by remember { mutableStateOf(false) }
-    var depositReceipt by remember { mutableStateOf<DepositReceipt?>(null) }
+    var transactionReceipt by remember { mutableStateOf<TransactionReceipt?>(null) }
 
     MaterialTheme(
         colorScheme = lightColorScheme(
@@ -228,12 +232,18 @@ private fun WalletApp() {
                     refreshMessage = historyRefreshMessage,
                     onRefresh = { authToken?.let { token -> scope.launch { refreshServerHistory(token) } } },
                     onReceiptClick = { transaction ->
-                        if (transaction.reference != null && transaction.status.startsWith("Successful")) {
-                            depositReceipt = DepositReceipt(
-                                amount = transaction.amount,
-                                reference = transaction.reference,
-                                dateTime = transaction.dateTime ?: "Date unavailable"
-                            )
+                        if (transaction.reference != null &&
+                            (transaction.status.startsWith("Successful") || transaction.title == "Withdraw")) {
+                            transactionReceipt = if (transaction.title == "Withdraw") {
+                                TransactionReceipt("Withdrawal", transaction.amount, transaction.reference,
+                                    transaction.dateTime ?: "Date unavailable", "Bank withdrawal · Demo",
+                                    "Demo · Not processed",
+                                    "This is a demonstration receipt only. No withdrawal request was sent to a bank and no funds were transferred.")
+                            } else {
+                                TransactionReceipt("Deposit", transaction.amount, transaction.reference,
+                                    transaction.dateTime ?: "Date unavailable", "Paystack test", "Successful",
+                                    "Test-mode deposit verified by the wallet server.")
+                            }
                         }
                     }
                 )
@@ -259,10 +269,10 @@ private fun WalletApp() {
                     onVerified = { WalletApi.getWalletBalance(authToken!!) },
                     onDepositComplete = { amount, newBalance, reference ->
                         balance = newBalance
-                        depositReceipt = DepositReceipt(
-                            amount = amount,
-                            reference = reference,
-                            dateTime = java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(java.util.Date())
+                        transactionReceipt = TransactionReceipt(
+                            "Deposit", amount, reference,
+                            java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(java.util.Date()),
+                            "Paystack test", "Successful", "Test-mode deposit verified by the wallet server."
                         )
                         scope.launch { refreshServerHistory(authToken!!) }
                     }
@@ -280,42 +290,98 @@ private fun WalletApp() {
                                 title = service.name,
                                 detail = if (target.isBlank()) "Wallet funding" else target,
                                 amount = amount,
-                                isCredit = isCredit
+                                isCredit = isCredit,
+                                status = "Demo · Not processed",
+                                reference = if (service.name == "Withdraw") "DEMO-WD-${System.currentTimeMillis()}" else null,
+                                dateTime = java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(java.util.Date())
                             )
                         )
                         selectedService = null
+                        if (service.name == "Withdraw") {
+                            transactionReceipt = TransactionReceipt(
+                                "Withdrawal", amount, "DEMO-WD-${System.currentTimeMillis()}",
+                                java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(java.util.Date()),
+                                "Bank withdrawal · Demo", "Demo · Not processed",
+                                "This is a demonstration receipt only. No withdrawal request was sent to a bank and no funds were transferred."
+                            )
+                        }
                     }
                 )
             }
         }
-        depositReceipt?.let { receipt ->
-            DepositReceiptDialog(receipt = receipt, onDismiss = { depositReceipt = null })
+        transactionReceipt?.let { receipt ->
+            TransactionReceiptDialog(receipt = receipt, onDismiss = { transactionReceipt = null })
         }
         }
     }
 }
 
 @Composable
-private fun DepositReceiptDialog(
-    receipt: DepositReceipt,
+private fun TransactionReceiptDialog(
+    receipt: TransactionReceipt,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val shareText = "WALLET DEPOSIT RECEIPT\n\nAmount received: ₦${formatMoney(receipt.amount)}\nPayment method: Paystack test\nStatus: Successful\nDate: ${receipt.dateTime}\nReference: ${receipt.reference}\n\nTest-mode deposit verified by the wallet server."
+    val isSuccess = receipt.status == "Successful"
+    val shareText = """
+        WALLET ${receipt.transactionType.uppercase()} RECEIPT
+
+        Amount: ₦${formatMoney(receipt.amount)}
+        Transaction: ${receipt.transactionType}
+        Method: ${receipt.method}
+        Status: ${receipt.status}
+        Date & time: ${receipt.dateTime}
+        Reference: ${receipt.reference}
+
+        ${receipt.note}
+    """.trimIndent()
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Deposit receipt", color = Ink, fontWeight = FontWeight.Bold) },
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Transaction receipt", color = Ink, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                Text("WALLET · OFFICIAL TRANSACTION SUMMARY", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+            }
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("PAYMENT SUCCESSFUL", color = Success, fontWeight = FontWeight.Bold)
-                Text("Amount received", color = Muted, fontSize = 12.sp)
-                Text("₦${formatMoney(receipt.amount)}", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                Text("Payment method: Paystack test")
-                Text("Status: Successful")
-                Text("Date: ${receipt.dateTime}")
-                Text("Reference:", color = Muted, fontSize = 12.sp)
-                Text(receipt.reference, color = Ink, fontSize = 12.sp)
-                Text("This receipt confirms a test-mode deposit verified by the wallet server.", color = Muted, fontSize = 11.sp)
+            Column(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = if (isSuccess) Teal else Color(0xFF8A641D)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(if (isSuccess) "✓" else "!", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                        Text(if (isSuccess) "TRANSACTION SUCCESSFUL" else "DEMO RECEIPT · NOT PROCESSED", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("₦${formatMoney(receipt.amount)}", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Bold)
+                        Text(receipt.transactionType, color = Color.White.copy(alpha = 0.88f), fontSize = 12.sp)
+                    }
+                }
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(11.dp)
+                ) {
+                    ReceiptDetailRow("Status", receipt.status, if (isSuccess) Success else Color(0xFF8A641D))
+                    ReceiptDetailRow("Payment method", receipt.method)
+                    ReceiptDetailRow("Date & time", receipt.dateTime)
+                    ReceiptDetailRow("Reference", receipt.reference)
+                }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isSuccess) KoboGreenContainer else Color(0xFFFFF4DD)
+                ) {
+                    Text(receipt.note, modifier = Modifier.padding(12.dp), color = Ink, fontSize = 11.sp)
+                }
+                Text("Keep this receipt for your records.", color = Muted, fontSize = 10.sp)
             }
         },
         confirmButton = {
@@ -323,17 +389,30 @@ private fun DepositReceiptDialog(
                 TextButton(onClick = {
                     val intent = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, "Wallet deposit receipt")
+                        putExtra(Intent.EXTRA_SUBJECT, "Wallet ${receipt.transactionType.lowercase()} receipt")
                         putExtra(Intent.EXTRA_TEXT, shareText)
                     }
                     context.startActivity(Intent.createChooser(intent, "Share receipt"))
-                }) { Text("Share receipt", color = Teal) }
-                Button(onClick = onDismiss) { Text("Done") }
+                }) { Text("Share", color = Teal) }
+                Button(onClick = onDismiss, colors = ButtonDefaults.buttonColors(containerColor = Teal)) {
+                    Text("Done", color = Color.White)
+                }
             }
         }
     )
 }
 
+@Composable
+private fun ReceiptDetailRow(
+    label: String,
+    value: String,
+    valueColor: Color = Ink
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(label.uppercase(), color = Muted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+        Text(value, color = valueColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    }
+}
 @Composable
 private fun AuthScreen(
     onRegister: suspend (String, String, String, String) -> Unit,
