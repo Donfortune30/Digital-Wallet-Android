@@ -90,6 +90,11 @@ private fun WalletApp() {
     var selectedService by remember { mutableStateOf<WalletService?>(null) }
     var balance by remember { mutableStateOf(125000.0) }
     val transactions = remember { mutableStateListOf<WalletTransaction>() }
+    var currentUser by remember { mutableStateOf<String?>(null) }
+    var registeredName by remember { mutableStateOf("") }
+    var registeredEmail by remember { mutableStateOf("") }
+    var registeredPhone by remember { mutableStateOf("") }
+    var registeredPassword by remember { mutableStateOf("") }
 
     MaterialTheme(
         colorScheme = lightColorScheme(
@@ -99,6 +104,24 @@ private fun WalletApp() {
             surface = Color.White
         )
     ) {
+        if (currentUser == null) {
+            AuthScreen(
+                onRegister = { name, email, phone, password ->
+                    registeredName = name
+                    registeredEmail = email.lowercase(Locale.US)
+                    registeredPhone = phone
+                    registeredPassword = password
+                    currentUser = name
+                },
+                onLogin = { identifier, password ->
+                    val normalized = identifier.trim().lowercase(Locale.US)
+                    if (password == registeredPassword && password.isNotBlank() &&
+                        (normalized == registeredEmail || identifier.trim() == registeredPhone)
+                    ) currentUser = registeredName
+                },
+                onExploreDemo = { currentUser = "Demo customer" }
+            )
+        } else {
         Scaffold(
             containerColor = Canvas,
             bottomBar = {
@@ -121,7 +144,7 @@ private fun WalletApp() {
                     onServiceSelected = { selectedService = it }
                 )
                 "Activity" -> ActivityScreen(padding, transactions)
-                else -> ProfileScreen(padding)
+                else -> ProfileScreen(padding, currentUser ?: "Customer") { currentUser = null }
             }
         }
 
@@ -145,6 +168,125 @@ private fun WalletApp() {
                 }
             )
         }
+        }
+    }
+}
+
+@Composable
+private fun AuthScreen(
+    onRegister: (String, String, String, String) -> Unit,
+    onLogin: (String, String) -> Unit,
+    onExploreDemo: () -> Unit
+) {
+    var isRegister by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    var emailOrPhone by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("WALLET", color = Teal, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        Text(
+            if (isRegister) "Create your account" else "Welcome back",
+            color = Ink, fontSize = 27.sp, fontWeight = FontWeight.Bold
+        )
+        Text(
+            if (isRegister) "Register to get started with your wallet."
+            else "Sign in to continue to your wallet.",
+            color = Muted, fontSize = 14.sp
+        )
+        Spacer(Modifier.height(24.dp))
+        if (isRegister) {
+            OutlinedTextField(
+                value = name, onValueChange = { name = it; message = "" },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Full name") }, singleLine = true
+            )
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(
+                value = emailOrPhone, onValueChange = { emailOrPhone = it; message = "" },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Email address") }, singleLine = true
+            )
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(
+                value = phone, onValueChange = { phone = it.filter(Char::isDigit).take(11); message = "" },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Phone number (11 digits)") }, singleLine = true
+            )
+        } else {
+            OutlinedTextField(
+                value = emailOrPhone, onValueChange = { emailOrPhone = it; message = "" },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Email or phone number") }, singleLine = true
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            value = password, onValueChange = { password = it; message = "" },
+            modifier = Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true,
+            visualTransformation = if (passwordVisible) androidx.compose.ui.text.input.VisualTransformation.None
+                else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+            trailingIcon = {
+                TextButton(onClick = { passwordVisible = !passwordVisible }) {
+                    Text(if (passwordVisible) "Hide" else "Show")
+                }
+            }
+        )
+        if (isRegister) {
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(
+                value = confirmPassword, onValueChange = { confirmPassword = it; message = "" },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Confirm password") }, singleLine = true,
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
+            )
+        }
+        if (message.isNotBlank()) {
+            Spacer(Modifier.height(10.dp))
+            Text(message, color = Color(0xFFB54747), fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(18.dp))
+        Button(
+            onClick = {
+                val validEmail = emailOrPhone.trim().matches(Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$"))
+                when {
+                    isRegister && name.trim().length < 2 -> message = "Enter your full name."
+                    isRegister && !validEmail -> message = "Enter a valid email address."
+                    isRegister && !WalletValidation.isValidPhoneNumber(phone) -> message = "Enter a valid 11-digit phone number."
+                    password.length < 8 -> message = "Password must contain at least 8 characters."
+                    isRegister && password != confirmPassword -> message = "Passwords do not match."
+                    isRegister -> onRegister(name.trim(), emailOrPhone.trim(), phone, password)
+                    emailOrPhone.isBlank() -> message = "Enter your email or phone number."
+                    else -> {
+                        onLogin(emailOrPhone, password)
+                        if (message.isBlank()) message = "No matching demo account. Register first or use demo access."
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Teal)
+        ) {
+            Text(if (isRegister) "Create account" else "Login", color = Color.White)
+        }
+        TextButton(onClick = {
+            isRegister = !isRegister
+            message = ""
+        }) {
+            Text(if (isRegister) "Already registered? Login" else "New here? Create an account", color = Ink)
+        }
+        OutlinedButton(onClick = onExploreDemo, modifier = Modifier.fillMaxWidth()) {
+            Text("Explore demo without an account")
+        }
+        Spacer(Modifier.height(18.dp))
+        Text(
+            "DEMO AUTHENTICATION · Accounts exist only in this app session. Secure server registration and login will be added with the backend.",
+            color = Muted, fontSize = 11.sp
+        )
     }
 }
 
@@ -432,7 +574,11 @@ private fun ActivityScreen(
 }
 
 @Composable
-private fun ProfileScreen(padding: PaddingValues) {
+private fun ProfileScreen(
+    padding: PaddingValues,
+    customerName: String,
+    onLogout: () -> Unit
+) {
     Column(
         modifier = Modifier.fillMaxSize().padding(padding).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -440,10 +586,11 @@ private fun ProfileScreen(padding: PaddingValues) {
         Text("Profile", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Demo customer", color = Ink, fontWeight = FontWeight.SemiBold)
+                Text(customerName, color = Ink, fontWeight = FontWeight.SemiBold)
                 Text("Account setup and identity verification will be introduced with the secure backend.", color = Muted)
                 Text("Environment: Prototype", color = Teal, fontWeight = FontWeight.SemiBold)
                 Text("No live financial account is connected.", color = Muted, fontSize = 12.sp)
+                TextButton(onClick = onLogout) { Text("Log out", color = Ink) }
             }
         }
     }
