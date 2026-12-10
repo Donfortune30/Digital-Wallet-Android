@@ -30,7 +30,7 @@ fun PaystackDepositDialog(
     token: String,
     onDismiss: () -> Unit,
     onVerified: suspend () -> Double,
-    onDepositComplete: (Double, Double) -> Unit
+    onDepositComplete: (Double, Double, String) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -95,7 +95,7 @@ fun PaystackDepositDialog(
                                 when (WalletApi.verifyPaystackDeposit(token, currentReference)) {
                                     "success" -> {
                                         val newBalance = onVerified()
-                                        onDepositComplete(amountText.toDouble(), newBalance)
+                                        onDepositComplete(amountText.toDouble(), newBalance, currentReference)
                                         onDismiss()
                                     }
                                     "pending" -> message = "Payment is not confirmed yet. Complete checkout and try verification again."
