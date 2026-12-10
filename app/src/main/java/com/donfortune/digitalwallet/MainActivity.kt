@@ -103,6 +103,8 @@ private fun WalletApp() {
     val serverTransactions = remember { mutableStateListOf<WalletTransaction>() }
     var historyLoading by remember { mutableStateOf(false) }
     var historyError by remember { mutableStateOf<String?>(null) }
+    var historyUpdatedAt by remember { mutableStateOf<String?>(null) }
+    var historyRefreshMessage by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     suspend fun refreshServerHistory(token: String) {
@@ -125,8 +127,11 @@ private fun WalletApp() {
                     }
                 )
             })
+            historyUpdatedAt = java.text.SimpleDateFormat("hh:mm a", Locale.getDefault()).format(java.util.Date())
+            historyRefreshMessage = "Updated · ${records.size} transaction${if (records.size == 1) "" else "s"} found."
         } catch (error: Exception) {
             historyError = error.message ?: "Could not load transaction history."
+            historyRefreshMessage = null
         } finally {
             historyLoading = false
         }
@@ -213,6 +218,8 @@ private fun WalletApp() {
                     isDemoSession = isDemoSession,
                     isLoading = historyLoading,
                     error = historyError,
+                    updatedAt = historyUpdatedAt,
+                    refreshMessage = historyRefreshMessage,
                     onRefresh = { authToken?.let { token -> scope.launch { refreshServerHistory(token) } } }
                 )
                 "Payments" -> PaymentServicesScreen(padding) { selectedService = it }
@@ -688,6 +695,8 @@ private fun ActivityScreen(
     isDemoSession: Boolean,
     isLoading: Boolean,
     error: String?,
+    updatedAt: String?,
+    refreshMessage: String?,
     onRefresh: () -> Unit
 ) {
     Column(
@@ -709,8 +718,14 @@ private fun ActivityScreen(
                 }
             }
         }
-        if (error != null) {
+        if (isLoading) {
+            Text("Checking your wallet history…", color = Teal, fontSize = 12.sp)
+        } else if (error != null) {
             Text(error, color = Color(0xFFB54747), fontSize = 12.sp)
+        } else if (refreshMessage != null) {
+            Text("$refreshMessage${updatedAt?.let { " Last checked at $it." } ?: ""}", color = Success, fontSize = 12.sp)
+        } else if (updatedAt != null) {
+            Text("Last checked at $updatedAt", color = Muted, fontSize = 11.sp)
         }
         if (transactions.isEmpty()) {
             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
