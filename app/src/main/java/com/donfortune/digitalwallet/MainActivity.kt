@@ -360,7 +360,7 @@ private fun HomeScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
                         onClick = {
-                            onServiceSelected(WalletService("Add money", "＋", "Simulate wallet funding"))
+                            onServiceSelected(WalletService("Add money", "＋", "Paystack test checkout"))
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Teal)
                     ) { Text("＋ Add money", color = Color.White) }
@@ -393,9 +393,9 @@ private fun HomeScreen(
             shape = RoundedCornerShape(18.dp)
         ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Prototype mode", color = Ink, fontWeight = FontWeight.Bold)
+                Text(if (isDemoSession) "Prototype mode" else "Test payment mode", color = Ink, fontWeight = FontWeight.Bold)
                 Text(
-                    "You can explore the forms and simulate transactions. No bank, biller or payment provider is contacted.",
+                    if (isDemoSession) "You can explore the forms and simulate transactions. No bank, biller or payment provider is contacted." else "Wallet deposits use Paystack test checkout and are credited only after server-side payment verification. Transfers and bill services are still simulations.",
                     color = Muted,
                     fontSize = 13.sp
                 )
