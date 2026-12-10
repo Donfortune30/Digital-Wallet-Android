@@ -1,0 +1,101 @@
+package com.donfortune.digitalwallet
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+data class AuthSession(
+    val token: String,
+    val fullName: String
+)
+
+object WalletApi {
+    private const val BASE_URL = "https://digital-wallet-api-0qch.onrender.com"
+
+    suspend fun register(fullName: String, email: String, phone: String, password: String): AuthSession =
+        request(
+            path = "/v1/auth/register",
+            method = "POST",
+            body = JSONObject()
+                .put("fullName", fullName)
+                .put("email", email)
+                .put("phone", phone)
+                .put("password", password)
+        ).toSession()
+
+    suspend fun login(identifier: String, password: String): AuthSession =
+        request(
+            path = "/v1/auth/login",
+            method = "POST",
+            body = JSONObject()
+                .put("identifier", identifier.trim())
+                .put("password", password)
+        ).toSession()
+
+    suspend fun getWalletBalance(token: String): Double {
+        val response = request(path = "/v1/wallet", token = token)
+        val balanceKobo = response.optLong("balanceKobo", -1L)
+        if (balanceKobo < 0L) throw IllegalStateException("The server returned an invalid wallet balance.")
+        return balanceKobo / 100.0
+    }
+
+    private fun JSONObject.toSession(): AuthSession {
+        val token = optString("token")
+        val user = optJSONObject("user")
+        val name = user?.optString("full_name").orEmpty()
+        if (token.isBlank() || name.isBlank()) {
+            throw IllegalStateException("The server returned an incomplete account response.")
+        }
+        return AuthSession(token, name)
+    }
+
+    private suspend fun request(
+        path: String,
+        method: String = "GET",
+        body: JSONObject? = null,
+        token: String? = null
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val connection = (URL(BASE_URL + path).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 20_000
+            readTimeout = 20_000
+            setRequestProperty("Accept", "application/json")
+            if (body != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+            if (!token.isNullOrBlank()) setRequestProperty("Authorization", "Bearer $token")
+        }
+        try {
+            if (body != null) {
+                connection.outputStream.use { output ->
+                    output.write(body.toString().toByteArray(Charsets.UTF_8))
+                }
+            }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val json = if (responseText.isBlank()) JSONObject() else JSONObject(responseText)
+            if (status !in 200..299) {
+                val message = json.optString("error").ifBlank {
+                    when (status) {
+                        401 -> "Your login details are incorrect or your session has expired."
+                        409 -> "An account with these details already exists."
+                        429 -> "Too many attempts. Please wait and try again."
+                        else -> "The wallet server could not complete the request ($status)."
+                    }
+                }
+                throw IllegalStateException(message)
+            }
+            json
+        } catch (error: java.net.SocketTimeoutException) {
+            throw IllegalStateException("The wallet server took too long to respond. Please try again.")
+        } catch (error: java.net.UnknownHostException) {
+            throw IllegalStateException("Cannot reach the wallet server. Check your internet connection.")
+        } finally {
+            connection.disconnect()
+        }
+    }
+}

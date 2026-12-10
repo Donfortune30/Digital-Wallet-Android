@@ -10,5 +10,5 @@ object WalletValidation {
         value.matches(Regex("\\d{10}"))
 
     fun isValidPhoneNumber(value: String): Boolean =
-        value.matches(Regex("0\\d{10}"))
+        value.matches(Regex("0[789][01]\\d{8}"))
 }
