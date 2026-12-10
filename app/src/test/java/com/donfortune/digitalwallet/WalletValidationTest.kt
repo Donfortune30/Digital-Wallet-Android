@@ -9,7 +9,7 @@ import org.junit.Test
 class WalletValidationTest {
     @Test
     fun parsesOnlyPositiveFiniteAmounts() {
-        assertEquals(2500.0, WalletValidation.parseAmount("2500"), 0.0)
+        assertEquals(2500.0, WalletValidation.parseAmount("2500") ?: Double.NaN, 0.0)
         assertNull(WalletValidation.parseAmount(""))
         assertNull(WalletValidation.parseAmount("0"))
         assertNull(WalletValidation.parseAmount("-50"))
