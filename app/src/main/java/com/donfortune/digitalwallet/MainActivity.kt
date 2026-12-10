@@ -108,11 +108,11 @@ private fun WalletApp() {
             AuthScreen(
                 onRegister = { name, email, phone, password ->
                     val session = WalletApi.register(name, email, phone, password)
+                    val serverBalance = WalletApi.getWalletBalance(session.token)
                     authToken = session.token
                     currentUser = session.fullName
                     isDemoSession = false
-                    balance = 0.0
-                    balance = WalletApi.getWalletBalance(session.token)
+                    balance = serverBalance
                 },
                 onLogin = { identifier, password ->
                     val session = WalletApi.login(identifier, password)
