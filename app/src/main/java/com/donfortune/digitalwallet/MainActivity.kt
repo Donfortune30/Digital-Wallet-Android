@@ -894,81 +894,70 @@ private fun ServiceDialog(
 
 @Composable
 private fun ActivityScreen(
-    padding: PaddingValues,
-    transactions: List<WalletTransaction>,
-    isDemoSession: Boolean,
-    isLoading: Boolean,
-    error: String?,
-    updatedAt: String?,
-    refreshMessage: String?,
-    onRefresh: () -> Unit,
-    onReceiptClick: (WalletTransaction) -> Unit
+    padding: PaddingValues, transactions: List<WalletTransaction>, isDemoSession: Boolean,
+    isLoading: Boolean, error: String?, updatedAt: String?, refreshMessage: String?,
+    onRefresh: () -> Unit, onReceiptClick: (WalletTransaction) -> Unit
 ) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(22.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Wallet", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                Text(if (isDemoSession) "Demo activity on this device" else "Your server-backed wallet activity", color = Muted)
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedFilter by remember { mutableStateOf("All") }
+    val visible = transactions.filter { tx ->
+        val q = searchQuery.trim().lowercase()
+        val queryMatch = q.isBlank() || listOf(tx.title, tx.detail, tx.reference.orEmpty(), tx.status, tx.dateTime.orEmpty()).any { it.lowercase().contains(q) }
+        val filterMatch = when (selectedFilter) {
+            "Money in" -> tx.isCredit
+            "Money out" -> !tx.isCredit
+            "Successful" -> tx.status.startsWith("Successful")
+            "Pending" -> tx.status.startsWith("Pending")
+            "Failed" -> tx.status.startsWith("Failed")
+            else -> true
+        }
+        queryMatch && filterMatch
+    }
+    Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(22.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column { Text("Wallet", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Text(if (isDemoSession) "Demo activity on this device" else "Your server-backed wallet activity", color = Muted) }
+            if (!isDemoSession) TextButton(onClick = onRefresh, enabled = !isLoading) { Text(if (isLoading) "Loading…" else "Refresh", color = Teal) }
+        }
+        OutlinedTextField(searchQuery, { searchQuery = it }, Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("Search transactions") }, placeholder = { Text("Description, reference, status or date") })
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("All", "Money in", "Money out").forEach { f ->
+                if (selectedFilter == f) Button(onClick = { selectedFilter = f }, colors = ButtonDefaults.buttonColors(containerColor = Teal),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)) { Text(f, color = Color.White, fontSize = 11.sp) }
+                else OutlinedButton(onClick = { selectedFilter = f }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)) { Text(f, fontSize = 11.sp) }
             }
-            if (!isDemoSession) {
-                TextButton(onClick = onRefresh, enabled = !isLoading) {
-                    Text(if (isLoading) "Loading…" else "Refresh", color = Teal)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            listOf("Successful", "Pending", "Failed").forEach { f ->
+                TextButton(onClick = { selectedFilter = if (selectedFilter == f) "All" else f }) {
+                    Text(f, color = if (selectedFilter == f) Teal else Muted, fontSize = 10.sp)
                 }
             }
         }
-        if (isLoading) {
-            Text("Checking your wallet history…", color = Teal, fontSize = 12.sp)
-        } else if (error != null) {
-            Text(error, color = Color(0xFFB54747), fontSize = 12.sp)
-        } else if (refreshMessage != null) {
-            Text("$refreshMessage${updatedAt?.let { " Last checked at $it." } ?: ""}", color = Success, fontSize = 12.sp)
-        } else if (updatedAt != null) {
-            Text("Last checked at $updatedAt", color = Muted, fontSize = 11.sp)
-        }
-        if (transactions.isEmpty()) {
+        if (isLoading) Text("Checking your wallet history…", color = Teal, fontSize = 12.sp)
+        else if (error != null) Text(error, color = Color(0xFFB54747), fontSize = 12.sp)
+        else if (refreshMessage != null) Text("$refreshMessage${updatedAt?.let { " Last checked at $it." } ?: ""}", color = Success, fontSize = 12.sp)
+        else if (updatedAt != null) Text("Last checked at $updatedAt", color = Muted, fontSize = 11.sp)
+        if (visible.isEmpty()) {
             Card(colors = CardDefaults.cardColors(containerColor = CardSurface)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(if (isLoading) "Loading transactions…" else "No transactions yet", color = Ink, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        if (isDemoSession) "Demo activity will appear here and is not processed."
-                        else "Verified Paystack deposits and their current statuses will appear here.",
-                        color = Muted
-                    )
+                    Text(if (transactions.isEmpty()) "No transactions yet" else "No matching transactions", color = Ink, fontWeight = FontWeight.SemiBold)
+                    Text(if (transactions.isEmpty()) { if (isDemoSession) "Demo activity will appear here and is not processed." else "Verified Paystack deposits and their current statuses will appear here." } else "Try another search term or filter.", color = Muted)
                 }
             }
-        } else {
-            transactions.forEach { transaction ->
-                Card(
-                    onClick = { onReceiptClick(transaction) },
-                    enabled = transaction.reference != null &&
-                        (transaction.status.startsWith("Successful") || transaction.title == "Withdraw"),
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = CardSurface),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(transaction.title, color = Ink, fontWeight = FontWeight.SemiBold)
-                            Text(transaction.detail, color = Muted, fontSize = 11.sp)
-                            Text(transaction.status, color = if (transaction.status.startsWith("Successful")) Success else Muted, fontSize = 11.sp)
-                        }
-                        Text(
-                            (if (transaction.isCredit) "+" else "−") + "₦" + formatMoney(transaction.amount),
-                            color = if (transaction.isCredit) Success else Ink,
-                            fontWeight = FontWeight.Bold
-                        )
+        } else visible.forEach { tx ->
+            Card(onClick = { onReceiptClick(tx) }, enabled = tx.reference != null &&
+                (tx.status.startsWith("Successful") || tx.title == "Withdraw"), modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = CardSurface), shape = RoundedCornerShape(16.dp)) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(tx.title, color = Ink, fontWeight = FontWeight.SemiBold)
+                        Text(tx.detail, color = Muted, fontSize = 11.sp)
+                        Text(tx.status, color = if (tx.status.startsWith("Successful")) Success else Muted, fontSize = 11.sp)
                     }
+                    Text((if (tx.isCredit) "+" else "−") + "₦" + formatMoney(tx.amount), color = if (tx.isCredit) Success else Ink, fontWeight = FontWeight.Bold)
                 }
             }
         }
