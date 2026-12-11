@@ -14,6 +14,8 @@ data class AuthSession(
 class WalletApiException(message: String, val statusCode: Int) : IllegalStateException(message)
 
 data class PaystackCheckout(val reference: String, val authorizationUrl: String)
+data class BankOption(val name: String, val code: String)
+data class ResolvedBankAccount(val accountName: String, val verifiedAt: String)
 data class ApiTransaction(
     val reference: String,
     val amountKobo: Long,
@@ -70,6 +72,38 @@ object WalletApi {
                 }
             }
         }
+    }
+
+    suspend fun getBanks(token: String): List<BankOption> {
+        val response = request(path = "/v1/banks", token = token)
+        val items = response.optJSONArray("banks")
+            ?: throw IllegalStateException("The bank list is currently unavailable.")
+        return buildList {
+            for (index in 0 until items.length()) {
+                val item = items.optJSONObject(index) ?: continue
+                val name = item.optString("name").trim()
+                val code = item.optString("code").trim()
+                if (name.isNotBlank() && code.matches(Regex("\\d{2,6}"))) {
+                    add(BankOption(name, code))
+                }
+            }
+        }
+    }
+
+    suspend fun resolveBankAccount(token: String, accountNumber: String, bankCode: String): ResolvedBankAccount {
+        val response = request(
+            path = "/v1/bank-accounts/resolve",
+            method = "POST",
+            body = JSONObject().put("accountNumber", accountNumber).put("bankCode", bankCode),
+            token = token
+        )
+        val status = response.optString("status")
+        val accountName = response.optString("accountName").trim()
+        val verifiedAt = response.optString("verifiedAt")
+        if (status != "verified" || accountName.isBlank() || verifiedAt.isBlank()) {
+            throw IllegalStateException("The bank provider did not return a verified account name.")
+        }
+        return ResolvedBankAccount(accountName, verifiedAt)
     }
 
     suspend fun initializePaystackDeposit(token: String, amountKobo: Long): PaystackCheckout {

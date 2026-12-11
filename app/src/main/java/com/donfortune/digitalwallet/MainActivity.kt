@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -55,11 +56,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
@@ -304,6 +308,8 @@ private fun WalletApp() {
                         ServiceFormScreen(
                             service = service,
                             balance = balance,
+                            token = authToken,
+                            isDemoSession = isDemoSession,
                             onBack = { selectedService = null },
                             onComplete = { amount, target, isCredit ->
                                 if (isDemoSession) { if (isCredit) balance += amount else balance -= amount }
@@ -852,16 +858,67 @@ private fun ServiceTile(
 private fun ServiceFormScreen(
     service: WalletService,
     balance: Double,
+    token: String?,
+    isDemoSession: Boolean,
     onBack: () -> Unit,
     onComplete: (amount: Double, target: String, isCredit: Boolean) -> Unit
 ) {
     var target by remember(service.name) { mutableStateOf("") }
     var bank by remember(service.name) { mutableStateOf("") }
+    var bankQuery by remember(service.name) { mutableStateOf("") }
     var amountText by remember(service.name) { mutableStateOf("") }
     var message by remember(service.name) { mutableStateOf("") }
     val isAddMoney = service.name == "Add money"
     val needsBank = service.name == "Transfer" || service.name == "Withdraw"
     val isCredit = isAddMoney
+    val banks = remember(service.name, token) { mutableStateListOf<BankOption>() }
+    var selectedBank by remember(service.name, token) { mutableStateOf<BankOption?>(null) }
+    var banksLoading by remember(service.name, token) { mutableStateOf(false) }
+    var bankLoadError by remember(service.name, token) { mutableStateOf<String?>(null) }
+    var accountName by remember(service.name, token) { mutableStateOf<String?>(null) }
+    var verifiedForAccount by remember(service.name, token) { mutableStateOf<String?>(null) }
+    var resolvingAccount by remember(service.name, token) { mutableStateOf(false) }
+    var resolutionError by remember(service.name, token) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(service.name, token, isDemoSession) {
+        if (needsBank && !isDemoSession && !token.isNullOrBlank()) {
+            banksLoading = true
+            bankLoadError = null
+            try {
+                banks.clear()
+                banks.addAll(WalletApi.getBanks(token))
+                if (banks.isEmpty()) bankLoadError = "No banks are currently available. Please try again later."
+            } catch (error: Exception) {
+                bankLoadError = error.message ?: "The bank list could not be loaded."
+            } finally {
+                banksLoading = false
+            }
+        }
+    }
+
+    LaunchedEffect(target, selectedBank, token, isDemoSession, needsBank) {
+        accountName = null
+        verifiedForAccount = null
+        resolutionError = null
+        if (!needsBank || isDemoSession || token.isNullOrBlank() || selectedBank == null || target.length != 10) {
+            resolvingAccount = false
+            return@LaunchedEffect
+        }
+        delay(500)
+        resolvingAccount = true
+        try {
+            val resolved = WalletApi.resolveBankAccount(token, target, selectedBank!!.code)
+            accountName = resolved.accountName
+            verifiedForAccount = target
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            resolutionError = error.message ?: "The account name could not be verified."
+        } finally {
+            resolvingAccount = false
+        }
+    }
+
     Column(
         modifier = Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 18.dp),
@@ -873,46 +930,134 @@ private fun ServiceFormScreen(
         if (!isAddMoney) {
             OutlinedTextField(
                 value = target,
-                onValueChange = { target = it; message = "" },
+                onValueChange = {
+                    target = if (needsBank) it.filter(Char::isDigit).take(10) else it
+                    message = ""
+                },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text(service.targetLabel) }, singleLine = true
+                label = { Text(service.targetLabel) },
+                singleLine = true,
+                keyboardOptions = if (needsBank) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default
             )
         }
         if (needsBank) {
-            OutlinedTextField(
-                value = bank,
-                onValueChange = { bank = it; message = "" },
-                modifier = Modifier.fillMaxWidth(), label = { Text("Bank name") }, singleLine = true
-            )
+            if (isDemoSession) {
+                OutlinedTextField(
+                    value = bank,
+                    onValueChange = { bank = it; message = "" },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Bank name (demo only)") },
+                    singleLine = true
+                )
+                Text("Demo mode does not contact the bank or verify account names.", color = Muted, fontSize = 12.sp)
+            } else {
+                OutlinedTextField(
+                    value = bankQuery,
+                    onValueChange = { bankQuery = it; message = "" },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(if (selectedBank == null) "Search and select bank" else "Change bank") },
+                    singleLine = true
+                )
+                if (selectedBank != null) {
+                    Card(colors = CardDefaults.cardColors(containerColor = KoboGreenContainer), modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Selected bank", color = Muted, fontSize = 11.sp)
+                                Text(selectedBank!!.name, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            }
+                            TextButton(onClick = {
+                                selectedBank = null
+                                bankQuery = ""
+                                accountName = null
+                                verifiedForAccount = null
+                            }) { Text("Change", color = Teal) }
+                        }
+                    }
+                }
+                if (banksLoading) Text("Loading Nigerian banks…", color = Muted, fontSize = 12.sp)
+                if (bankLoadError != null) Text(bankLoadError!!, color = Color(0xFFFFB4B4), fontSize = 12.sp)
+                if (selectedBank == null && banks.isNotEmpty()) {
+                    val matches = banks.filter { it.name.contains(bankQuery.trim(), ignoreCase = true) }.take(7)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        matches.forEach { option ->
+                            Card(
+                                onClick = {
+                                    selectedBank = option
+                                    bank = option.name
+                                    bankQuery = option.name
+                                    message = ""
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = ElevatedSurface)
+                            ) {
+                                Text(option.name, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                        if (matches.isEmpty()) Text("No matching bank found.", color = Muted, fontSize = 12.sp)
+                    }
+                }
+                when {
+                    resolvingAccount -> Text("Checking account name securely…", color = Teal, fontSize = 12.sp)
+                    accountName != null && verifiedForAccount == target -> Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF123B35))
+                    ) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = Success, modifier = Modifier.size(18.dp))
+                                Text("Account name confirmed", color = Success, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            }
+                            Text(accountName!!, color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                            Text("Paystack test-environment lookup · no beneficiary saved", color = Muted, fontSize = 10.sp)
+                        }
+                    }
+                    resolutionError != null -> Text(resolutionError!!, color = Color(0xFFFFB4B4), fontSize = 12.sp)
+                    target.length == 10 && selectedBank != null -> Text("Waiting to verify account name…", color = Muted, fontSize = 12.sp)
+                    else -> Text("Enter the 10-digit account number to check its registered name.", color = Muted, fontSize = 12.sp)
+                }
+            }
         }
         OutlinedTextField(
-                value = amountText,
-                onValueChange = { amountText = it.filter { char -> char.isDigit() || char == '.' }; message = "" },
-                modifier = Modifier.fillMaxWidth(), label = { Text("Amount (₦)") }, singleLine = true
-            )
+            value = amountText,
+            onValueChange = { amountText = it.filter { char -> char.isDigit() || char == '.' }; message = "" },
+            modifier = Modifier.fillMaxWidth(), label = { Text("Amount (₦)") }, singleLine = true
+        )
         if (message.isNotBlank()) {
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF482B35))) {
                 Text(message, modifier = Modifier.padding(12.dp), color = Color(0xFFFFC5C5), fontSize = 12.sp)
             }
         }
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface)) {
-            Text("DEMO ONLY · No real payment or bank request is sent.", modifier = Modifier.padding(14.dp),
-                color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                when {
+                    needsBank && isDemoSession -> "DEMO ONLY · No bank request or account-name verification is performed in demo mode."
+                    needsBank -> "TEST LOOKUP ONLY · Account-name checks use Paystack test credentials. Transfers and withdrawals are still simulations; no money moves."
+                    else -> "DEMO ONLY · No real payment or bank request is sent."
+                },
+                modifier = Modifier.padding(14.dp), color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold
+            )
         }
         Button(
             onClick = {
                 val amount = WalletValidation.parseAmount(amountText)
+                val bankIsSelected = if (isDemoSession) bank.isNotBlank() else selectedBank != null
+                val accountIsVerified = isDemoSession || (accountName != null && verifiedForAccount == target)
                 when {
                     amount == null -> message = "Enter an amount greater than zero."
                     !isAddMoney && target.isBlank() -> message = "Enter the required recipient details."
-                    needsBank && bank.isBlank() -> message = "Enter the bank name."
-                    (service.name == "Transfer" || service.name == "Withdraw") && !WalletValidation.isValidAccountNumber(target) -> message = "Account number must contain exactly 10 digits."
+                    needsBank && !bankIsSelected -> message = "Select a bank to continue."
+                    needsBank && !WalletValidation.isValidAccountNumber(target) -> message = "Account number must contain exactly 10 digits."
+                    needsBank && !accountIsVerified -> message = "Wait for the account name to be verified before continuing."
                     (service.name == "Airtime" || service.name == "Data") && !WalletValidation.isValidPhoneNumber(target) -> message = "Enter a valid 11-digit Nigerian phone number."
                     !isCredit && amount > balance -> message = "Insufficient demo wallet balance."
-                    else -> onComplete(amount, if (needsBank) "$target · $bank" else target, isCredit)
+                    else -> {
+                        val safeTarget = if (needsBank) "••••" + target.takeLast(4) + " · " + (if (isDemoSession) bank else selectedBank!!.name) else target
+                        onComplete(amount, safeTarget, isCredit)
+                    }
                 }
             },
             modifier = Modifier.fillMaxWidth(),
+            enabled = !resolvingAccount && (isDemoSession || !needsBank || accountName != null),
             colors = ButtonDefaults.buttonColors(containerColor = Teal)
         ) {
             Text(if (isAddMoney) "Add demo funds" else "Continue", color = Color.White)
