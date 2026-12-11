@@ -210,6 +210,7 @@ private fun WalletApp() {
                     val session = WalletApi.login(identifier, password)
                     val serverBalance = WalletApi.getWalletBalance(session.token)
                     refreshServerHistory(session.token)
+                    sessionStore.save(session)
                     authToken = session.token
                     currentUser = session.fullName
                     isDemoSession = false
@@ -279,6 +280,7 @@ private fun WalletApp() {
                 )
                 "Payments" -> PaymentServicesScreen(padding) { selectedService = it }
                 else -> ProfileScreen(padding, currentUser ?: "Customer") {
+                    sessionStore.clear()
                     authToken = null
                     currentUser = null
                     isDemoSession = false
