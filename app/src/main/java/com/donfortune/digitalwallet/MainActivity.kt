@@ -260,7 +260,7 @@ private fun WalletApp() {
                     listOf("Home", "Wallet", "Services", "Profile").forEach { item ->
                         NavigationBarItem(
                             selected = selectedTab == item,
-                            onClick = { selectedTab = item.first },
+                            onClick = { selectedTab = item },
                             icon = {
                                 Icon(
                                     imageVector = when (item) {
