@@ -242,7 +242,7 @@ private fun WalletApp() {
         Scaffold(
             containerColor = Canvas,
             bottomBar = {
-                NavigationBar(containerColor = CardSurface) {
+                if (selectedService == null && transactionReceipt == null) NavigationBar(containerColor = CardSurface) {
                     listOf("Home" to "⌂", "Wallet" to "▣", "Services" to "▦", "Profile" to "○").forEach { item ->
                         NavigationBarItem(
                             selected = selectedTab == item.first,
@@ -267,6 +267,7 @@ private fun WalletApp() {
                             onBack = { selectedService = null },
                             onVerified = { WalletApi.getWalletBalance(authToken!!) },
                             onDepositComplete = { amount, newBalance, reference ->
+                                selectedService = null
                                 balance = newBalance
                                 transactionReceipt = TransactionReceipt(
                                     "Deposit", amount, reference,
