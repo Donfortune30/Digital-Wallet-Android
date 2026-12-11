@@ -260,6 +260,7 @@ private fun WalletApp() {
                     padding = padding,
                     balance = balance,
                     customerName = currentUser ?: "Customer",
+                    transactions = (serverTransactions + transactions).sortedByDescending { it.dateTime ?: "" },
                     isDemoSession = isDemoSession,
                     isBalanceRefreshing = balanceRefreshing,
                     balanceError = balanceError,
@@ -280,7 +281,8 @@ private fun WalletApp() {
                             }
                         }
                     },
-                    onServiceSelected = { selectedService = it }
+                    onServiceSelected = { selectedService = it },
+                    onViewAllTransactions = { selectedTab = "Wallet" }
                 )
                 "Wallet" -> ActivityScreen(
                     padding = padding,
@@ -607,108 +609,114 @@ private fun HomeScreen(
     padding: PaddingValues,
     balance: Double,
     customerName: String,
+    transactions: List<WalletTransaction>,
     isDemoSession: Boolean,
     isBalanceRefreshing: Boolean,
     balanceError: String?,
     balanceUpdatedAt: String?,
     onRefreshBalance: () -> Unit,
-    onServiceSelected: (WalletService) -> Unit
+    onServiceSelected: (WalletService) -> Unit,
+    onViewAllTransactions: () -> Unit
 ) {
+    var balanceVisible by remember { mutableStateOf(true) }
+    val moneyIn = transactions.filter { it.isCredit && it.status.startsWith("Successful") }
+        .sumOf { it.amount }
+    val moneyOut = transactions.filter { !it.isCredit && it.status.startsWith("Successful") }
+        .sumOf { it.amount }
+    val recent = transactions.take(3)
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(padding)
-            .verticalScroll(rememberScrollState())
+        modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Hello, ${customerName.substringBefore(' ')} 👋", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text("Your money, made simple", color = Muted, fontSize = 14.sp)
         }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = Teal)
-        ) {
-            Column(
-                modifier = Modifier.padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(if (isDemoSession) "AVAILABLE BALANCE  •  DEMO" else "SERVER BALANCE  •  READ ONLY", color = Color(0xFFD4E4EE), fontSize = 12.sp)
-                Text(
-                    "₦${formatMoney(balance)}",
-                    color = Color.White,
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        when {
-                            isDemoSession -> "Demo balance · not real funds"
-                            isBalanceRefreshing -> "Refreshing balance…"
-                            balanceUpdatedAt != null -> "Last updated $balanceUpdatedAt"
-                            else -> "Live server balance"
-                        },
-                        color = Color.White.copy(alpha = 0.82f),
-                        fontSize = 11.sp
-                    )
-                    if (!isDemoSession) {
-                        TextButton(onClick = onRefreshBalance, enabled = !isBalanceRefreshing) {
-                            Text(if (isBalanceRefreshing) "Please wait" else "Refresh", color = Color.White)
-                        }
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = Teal)) {
+            Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (isDemoSession) "AVAILABLE BALANCE · DEMO" else "AVAILABLE BALANCE", color = Color(0xFFD4E4EE), fontSize = 12.sp)
+                    TextButton(onClick = { balanceVisible = !balanceVisible }) {
+                        Text(if (balanceVisible) "Hide" else "Show", color = Color.White)
                     }
                 }
-                if (!balanceError.isNullOrBlank()) {
-                    Text(balanceError, color = Color.White, fontSize = 11.sp)
+                Text(if (balanceVisible) "₦${formatMoney(balance)}" else "₦ ••••••",
+                    color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(when {
+                        isDemoSession -> "Demo balance · not real funds"
+                        isBalanceRefreshing -> "Refreshing balance…"
+                        balanceUpdatedAt != null -> "Last updated $balanceUpdatedAt"
+                        else -> "Server balance · read only"
+                    }, color = Color.White.copy(alpha = 0.82f), fontSize = 11.sp)
+                    if (!isDemoSession) TextButton(onClick = onRefreshBalance, enabled = !isBalanceRefreshing) {
+                        Text(if (isBalanceRefreshing) "Please wait" else "Refresh", color = Color.White)
+                    }
                 }
+                if (!balanceError.isNullOrBlank()) Text(balanceError, color = Color.White, fontSize = 11.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = {
-                            onServiceSelected(WalletService("Add money", "＋", "Paystack test checkout"))
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Teal)
-                    ) { Text("＋ Add money", color = Color.White) }
-                    OutlinedButton(
-                        onClick = { onServiceSelected(walletServices.first { it.name == "Withdraw" }) },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
-                    ) { Text("Withdraw") }
+                    Button(onClick = { onServiceSelected(WalletService("Add money", "＋", "Paystack test checkout")) },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF071426))) {
+                        Text("＋ Add money", color = Color.White)
+                    }
+                    OutlinedButton(onClick = { onServiceSelected(walletServices.first { it.name == "Transfer" }) },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) { Text("Transfer") }
+                    OutlinedButton(onClick = { onServiceSelected(walletServices.first { it.name == "Withdraw" }) },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) { Text("Withdraw") }
                 }
             }
         }
-
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Quick services", color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            walletServices.take(4).chunked(2).forEach { pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    pair.forEach { service ->
-                        ServiceTile(
-                            service = service,
-                            modifier = Modifier.weight(1f),
-                            onClick = { onServiceSelected(service) }
-                        )
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Account overview", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = CardSurface)) {
+                    Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Money received", color = Muted, fontSize = 11.sp)
+                        Text("₦${formatMoney(moneyIn)}", color = Success, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        Text("Successful credits only", color = Muted, fontSize = 9.sp)
+                    }
+                }
+                Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = CardSurface)) {
+                    Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Money spent", color = Muted, fontSize = 11.sp)
+                        Text("₦${formatMoney(moneyOut)}", color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        Text("Successful debits only", color = Muted, fontSize = 9.sp)
                     }
                 }
             }
         }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = CardSurface),
-            shape = RoundedCornerShape(18.dp)
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Recent transactions", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                TextButton(onClick = onViewAllTransactions) {
+                    Text("View all", color = Teal)
+                }
+            }
+            if (recent.isEmpty()) {
+                Card(colors = CardDefaults.cardColors(containerColor = CardSurface)) {
+                    Text("Your latest wallet activity will appear here.", Modifier.padding(16.dp), color = Muted, fontSize = 12.sp)
+                }
+            } else recent.forEach { tx ->
+                Card(colors = CardDefaults.cardColors(containerColor = CardSurface), shape = RoundedCornerShape(14.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(tx.title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text(tx.dateTime ?: tx.status, color = Muted, fontSize = 10.sp)
+                        }
+                        Text((if (tx.isCredit) "+" else "−") + "₦" + formatMoney(tx.amount),
+                            color = if (tx.isCredit) Success else Ink, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = CardSurface), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(if (isDemoSession) "Demo wallet" else "Wallet status", color = Ink, fontWeight = FontWeight.Bold)
-                Text(
-                    if (isDemoSession) "You can explore the forms and simulate transactions. No bank, biller or payment provider is contacted." else "Wallet deposits use Paystack test checkout and are credited only after server-side payment verification. Transfers and bill services are still simulations.",
-                    color = Muted,
-                    fontSize = 13.sp
-                )
+                Text(if (isDemoSession) "You can explore the forms and simulate transactions. No bank, biller or payment provider is contacted."
+                    else "Deposits use Paystack test checkout and are credited only after server-side verification. Transfers, withdrawals and bill services remain simulations.",
+                    color = Muted, fontSize = 12.sp)
             }
         }
     }
