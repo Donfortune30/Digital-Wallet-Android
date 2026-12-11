@@ -61,6 +61,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -194,9 +199,48 @@ private fun WalletApp() {
     var transactionReceipt by remember { mutableStateOf<TransactionReceipt?>(null) }
     var isRestoringSession by remember { mutableStateOf(true) }
     var sessionRestoreMessage by remember { mutableStateOf<String?>(null) }
+    var initialRestoreComplete by remember { mutableStateOf(false) }
+
+    val expireSession = rememberUpdatedState(newValue = {
+        if (authToken != null) {
+            sessionStore.clear()
+            authToken = null
+            currentUser = null
+            isDemoSession = false
+            selectedTab = "Home"
+            selectedService = null
+            transactionReceipt = null
+            balance = 0.0
+            transactions.clear()
+            serverTransactions.clear()
+            historyLoading = false
+            historyError = null
+            historyUpdatedAt = null
+            historyRefreshMessage = null
+            sessionRestoreMessage = "You were signed out after 5 minutes of inactivity."
+        }
+    })
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> sessionStore.markBackgrounded()
+                Lifecycle.Event.ON_START -> {
+                    if (initialRestoreComplete && sessionStore.consumeExpiredBackground()) {
+                        expireSession.value.invoke()
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(Unit) {
-        val savedSession = sessionStore.load()
+        val expiredWhileClosed = sessionStore.consumeExpiredBackground()
+        if (expiredWhileClosed) sessionStore.clear()
+        val savedSession = if (expiredWhileClosed) null else sessionStore.load()
         if (savedSession != null) {
             try {
                 val restoredBalance = WalletApi.getWalletBalance(savedSession.token)
@@ -214,6 +258,7 @@ private fun WalletApp() {
             }
         }
         isRestoringSession = false
+        initialRestoreComplete = true
     }
 
     MaterialTheme(
