@@ -749,19 +749,30 @@ private fun PaymentServicesScreen(
     onServiceSelected: (WalletService) -> Unit
 ) {
     Column(
-        modifier = Modifier.fillMaxSize().padding(padding)
-            .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text("Payments", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("Choose a service", color = Muted, fontSize = 14.sp)
-        walletServices.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                pair.forEach { service ->
-                    ServiceTile(service, Modifier.weight(1f)) { onServiceSelected(service) }
-                }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
+        Text("Services", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("Everyday wallet services in one place", color = Muted, fontSize = 13.sp)
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF062543)),
+            shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("PAYMENTS & TRANSFERS", color = Color(0xFFFFC94A), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("Choose a service to continue", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text("Some services are currently demonstrations and do not move real money.", color = Color(0xFFB8C7D7), fontSize = 11.sp)
             }
+        }
+        walletServices.chunked(4).forEach { rowServices ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                rowServices.forEach { service -> ServiceTile(service, Modifier.weight(1f)) { onServiceSelected(service) } }
+                repeat(4 - rowServices.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+            shape = RoundedCornerShape(16.dp)) {
+            Text("More services, including savings, bill payments and rewards, will be enabled as secure provider integrations become available.",
+                Modifier.padding(14.dp), color = Muted, fontSize = 11.sp)
         }
     }
 }
@@ -774,7 +785,7 @@ private fun ServiceTile(
 ) {
     Card(
         onClick = onClick,
-        modifier = modifier.height(112.dp),
+        modifier = modifier.height(100.dp),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = CardSurface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
@@ -967,19 +978,55 @@ private fun ProfileScreen(
     onLogout: () -> Unit
 ) {
     Column(
-        modifier = Modifier.fillMaxSize().padding(padding).padding(22.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text("Profile", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Card(colors = CardDefaults.cardColors(containerColor = CardSurface)) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(customerName, color = Ink, fontWeight = FontWeight.SemiBold)
-                Text("Account setup and identity verification will be introduced with the secure backend.", color = Muted)
-                Text(if (customerName == "Demo customer") "Environment: Demo" else "Environment: Backend connected", color = Teal, fontWeight = FontWeight.SemiBold)
-                Text("Payments, transfers and bill services are simulations and do not move real money.", color = Muted, fontSize = 12.sp)
-                TextButton(onClick = onLogout) { Text("Log out", color = Ink) }
+        Text("My account", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("Your personal wallet profile", color = Muted, fontSize = 13.sp)
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF062543))) {
+            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Surface(Modifier.size(54.dp), shape = RoundedCornerShape(27.dp), color = KoboGreenContainer) {
+                    androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                        Text(customerName.trim().take(1).uppercase(), color = Color(0xFFFFC94A), fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(customerName, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("Markcom Wallet customer", color = Color(0xFFB8C7D7), fontSize = 11.sp)
+                }
             }
         }
+        Text("ACCOUNT INFORMATION", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+            shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
+                ReceiptDetailRow("Account name", customerName)
+                ReceiptDetailRow("Wallet type", if (customerName == "Demo customer") "Demo wallet" else "Digital wallet")
+                ReceiptDetailRow("Environment", if (customerName == "Demo customer") "Demo mode" else "Backend connected")
+            }
+        }
+        Text("SECURITY & SUPPORT", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+            shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Secure sign-in", color = Ink, fontWeight = FontWeight.SemiBold)
+                Text("Your sign-in session is protected by encrypted local session storage and server authentication.",
+                    color = Muted, fontSize = 11.sp)
+                androidx.compose.material3.HorizontalDivider(color = OutlineColor)
+                Text("Wallet services", color = Ink, fontWeight = FontWeight.SemiBold)
+                Text("Transfers, withdrawals and bill services are currently simulations. Paystack deposits use test mode.",
+                    color = Muted, fontSize = 11.sp)
+            }
+        }
+        Button(onClick = onLogout, modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25364D))) {
+            Text("Sign out", color = Ink)
+        }
+        Text("MARKCOM WALLET · Your wallet, simply managed", modifier = Modifier.fillMaxWidth(),
+            color = Muted, fontSize = 10.sp)
     }
 }
 
