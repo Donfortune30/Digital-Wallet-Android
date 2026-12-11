@@ -31,7 +31,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,13 +50,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
 
-private val Ink = Color(0xFF17191C)
-private val Teal = Color(0xFFD71920)
-private val Canvas = Color(0xFFF6F7F8)
-private val Muted = Color(0xFF687078)
-private val Success = Color(0xFF16834A)
-private val KoboGreenLight = Color(0xFFFFC9CC)
-private val KoboGreenContainer = Color(0xFFFCE8E9)
+private val Ink = Color(0xFFF4F6FA)
+private val Teal = Color(0xFFFF8A00)
+private val Canvas = Color(0xFF071426)
+private val Muted = Color(0xFF9AA9BC)
+private val Success = Color(0xFF35C58A)
+private val KoboGreenLight = Color(0xFFFFB347)
+private val KoboGreenContainer = Color(0xFF25364D)
+private val CardSurface = Color(0xFF10243B)
+private val ElevatedSurface = Color(0xFF172D46)
+private val OutlineColor = Color(0xFF30445D)
 
 private data class WalletService(
     val name: String,
@@ -181,20 +184,20 @@ private fun WalletApp() {
     }
 
     MaterialTheme(
-        colorScheme = lightColorScheme(
+        colorScheme = darkColorScheme(
             primary = Teal,
             onPrimary = Color.White,
             primaryContainer = KoboGreenContainer,
-            onPrimaryContainer = Color(0xFF9E151B),
-            secondary = Color(0xFF9E151B),
-            onSecondary = Color.White,
+            onPrimaryContainer = Ink,
+            secondary = Color(0xFFFFB347),
+            onSecondary = Color(0xFF071426),
             background = Canvas,
             onBackground = Ink,
-            surface = Color.White,
+            surface = CardSurface,
             onSurface = Ink,
-            surfaceVariant = Color(0xFFF0EDEE),
+            surfaceVariant = ElevatedSurface,
             onSurfaceVariant = Muted,
-            outline = Color(0xFFD9DDE1)
+            outline = OutlineColor
         )
     ) {
         if (currentUser == null) {
@@ -236,7 +239,7 @@ private fun WalletApp() {
         Scaffold(
             containerColor = Canvas,
             bottomBar = {
-                NavigationBar(containerColor = Color.White) {
+                NavigationBar(containerColor = CardSurface) {
                     listOf("Home" to "⌂", "Wallet" to "▣", "Payments" to "▦", "Profile" to "○").forEach { item ->
                         NavigationBarItem(
                             selected = selectedTab == item.first,
@@ -690,7 +693,7 @@ private fun HomeScreen(
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
+            colors = CardDefaults.cardColors(containerColor = CardSurface),
             shape = RoundedCornerShape(18.dp)
         ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -739,7 +742,7 @@ private fun ServiceTile(
         onClick = onClick,
         modifier = modifier.height(112.dp),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = CardSurface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(
@@ -924,7 +927,7 @@ private fun ActivityScreen(
             Text("Last checked at $updatedAt", color = Muted, fontSize = 11.sp)
         }
         if (transactions.isEmpty()) {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Card(colors = CardDefaults.cardColors(containerColor = CardSurface)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(if (isLoading) "Loading transactions…" else "No transactions yet", color = Ink, fontWeight = FontWeight.SemiBold)
                     Text(
@@ -941,7 +944,7 @@ private fun ActivityScreen(
                     enabled = transaction.reference != null &&
                         (transaction.status.startsWith("Successful") || transaction.title == "Withdraw"),
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    colors = CardDefaults.cardColors(containerColor = CardSurface),
                     shape = RoundedCornerShape(16.dp)
                 ) {
                     Row(
@@ -977,7 +980,7 @@ private fun ProfileScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("Profile", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+        Card(colors = CardDefaults.cardColors(containerColor = CardSurface)) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(customerName, color = Ink, fontWeight = FontWeight.SemiBold)
                 Text("Account setup and identity verification will be introduced with the secure backend.", color = Muted)
