@@ -281,7 +281,8 @@ private fun WalletApp() {
                             }
                         }
                     },
-                    onServiceSelected = { selectedService = it }
+                    onServiceSelected = { selectedService = it },
+                    onViewAllTransactions = { selectedTab = "Wallet" }
                 )
                 "Wallet" -> ActivityScreen(
                     padding = padding,
@@ -614,7 +615,8 @@ private fun HomeScreen(
     balanceError: String?,
     balanceUpdatedAt: String?,
     onRefreshBalance: () -> Unit,
-    onServiceSelected: (WalletService) -> Unit
+    onServiceSelected: (WalletService) -> Unit,
+    onViewAllTransactions: () -> Unit
 ) {
     var balanceVisible by remember { mutableStateOf(true) }
     val moneyIn = transactions.filter { it.isCredit && it.status.startsWith("Successful") }
@@ -688,7 +690,7 @@ private fun HomeScreen(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Recent transactions", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                TextButton(onClick = { onServiceSelected(WalletService("View activity", "▣", "Your wallet activity")) }) {
+                TextButton(onClick = onViewAllTransactions) {
                     Text("View all", color = Teal)
                 }
             }
