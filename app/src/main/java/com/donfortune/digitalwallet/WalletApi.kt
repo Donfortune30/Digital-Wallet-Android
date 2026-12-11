@@ -14,6 +14,8 @@ data class AuthSession(
 class WalletApiException(message: String, val statusCode: Int) : IllegalStateException(message)
 
 data class PaystackCheckout(val reference: String, val authorizationUrl: String)
+data class WalletBank(val name: String, val code: String)
+data class ResolvedBankAccount(val accountName: String, val accountNumberMasked: String)
 data class ApiTransaction(
     val reference: String,
     val amountKobo: Long,
@@ -70,6 +72,43 @@ object WalletApi {
                 }
             }
         }
+    }
+
+    
+    suspend fun getBanks(token: String): List<WalletBank> {
+        val response = request(path = "/v1/banks", token = token)
+        val data = response.optJSONObject("data") ?: response
+        val items = data.optJSONArray("banks")
+            ?: throw IllegalStateException("The bank list is currently unavailable.")
+        return buildList {
+            for (index in 0 until items.length()) {
+                val item = items.optJSONObject(index) ?: continue
+                if (item.optBoolean("active", true)) {
+                    val name = item.optString("name").trim()
+                    val code = item.optString("code").trim()
+                    if (name.isNotBlank() && code.matches(Regex("\\d{3,10}"))) add(WalletBank(name, code))
+                }
+            }
+        }.sortedBy { it.name }
+    }
+
+    suspend fun resolveBankAccount(token: String, bankCode: String, accountNumber: String): ResolvedBankAccount {
+        require(accountNumber.matches(Regex("\\d{10}"))) { "Enter a valid 10-digit account number." }
+        require(bankCode.matches(Regex("\\d{3,10}"))) { "Select a valid bank." }
+        val response = request(
+            path = "/v1/beneficiaries/resolve",
+            method = "POST",
+            body = JSONObject().put("bankCode", bankCode).put("accountNumber", accountNumber),
+            token = token
+        )
+        val data = response.optJSONObject("data") ?: response
+        val verification = data.optJSONObject("verification") ?: data
+        val name = verification.optString("accountName").trim()
+        val masked = verification.optString("accountNumberMasked").trim()
+        if (name.isBlank() || masked.isBlank()) {
+            throw IllegalStateException("The bank provider did not return a verified account name. Please try again.")
+        }
+        return ResolvedBankAccount(name, masked)
     }
 
     suspend fun initializePaystackDeposit(token: String, amountKobo: Long): PaystackCheckout {
