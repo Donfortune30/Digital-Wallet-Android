@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -255,129 +254,130 @@ private fun WalletApp() {
                 }
             }
         ) { padding ->
-            when (selectedTab) {
-                "Home" -> HomeScreen(
-                    padding = padding,
-                    balance = balance,
-                    customerName = currentUser ?: "Customer",
-                    transactions = (serverTransactions + transactions).sortedByDescending { it.dateTime ?: "" },
-                    isDemoSession = isDemoSession,
-                    isBalanceRefreshing = balanceRefreshing,
-                    balanceError = balanceError,
-                    balanceUpdatedAt = balanceUpdatedAt,
-                    onRefreshBalance = {
-                        if (!isDemoSession) authToken?.let { token ->
-                            scope.launch {
-                                balanceRefreshing = true
-                                balanceError = null
-                                try {
-                                    balance = WalletApi.getWalletBalance(token)
-                                    balanceUpdatedAt = java.text.SimpleDateFormat("hh:mm a", Locale.getDefault()).format(java.util.Date())
-                                } catch (error: Exception) {
-                                    balanceError = error.message ?: "Could not refresh your wallet balance."
-                                } finally {
-                                    balanceRefreshing = false
+            when {
+                transactionReceipt != null -> TransactionReceiptScreen(
+                    receipt = transactionReceipt!!,
+                    onBack = { transactionReceipt = null }
+                )
+                selectedService != null -> {
+                    val service = selectedService!!
+                    if (service.name == "Add money" && !isDemoSession && authToken != null) {
+                        PaystackDepositScreen(
+                            token = authToken!!,
+                            onBack = { selectedService = null },
+                            onVerified = { WalletApi.getWalletBalance(authToken!!) },
+                            onDepositComplete = { amount, newBalance, reference ->
+                                balance = newBalance
+                                transactionReceipt = TransactionReceipt(
+                                    "Deposit", amount, reference,
+                                    java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(java.util.Date()),
+                                    "Paystack test", "Successful", "Test-mode deposit verified by the wallet server."
+                                )
+                                scope.launch { refreshServerHistory(authToken!!) }
+                            }
+                        )
+                    } else {
+                        ServiceFormScreen(
+                            service = service,
+                            balance = balance,
+                            onBack = { selectedService = null },
+                            onComplete = { amount, target, isCredit ->
+                                if (isDemoSession) { if (isCredit) balance += amount else balance -= amount }
+                                val transactionDate = java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(java.util.Date())
+                                val withdrawalReference = if (service.name == "Withdraw") "DEMO-WD-${System.currentTimeMillis()}" else null
+                                transactions.add(
+                                    0,
+                                    WalletTransaction(
+                                        title = service.name,
+                                        detail = if (target.isBlank()) "Wallet funding" else target,
+                                        amount = amount,
+                                        isCredit = isCredit,
+                                        status = "Demo · Not processed",
+                                        reference = withdrawalReference,
+                                        dateTime = transactionDate
+                                    )
+                                )
+                                selectedService = null
+                                if (service.name == "Withdraw" && withdrawalReference != null) {
+                                    transactionReceipt = TransactionReceipt(
+                                        "Withdrawal", amount, withdrawalReference, transactionDate,
+                                        "Bank withdrawal · Demo", "Demo · Not processed",
+                                        "This is a demonstration receipt only. No withdrawal request was sent to a bank and no funds were transferred."
+                                    )
                                 }
                             }
-                        }
-                    },
-                    onServiceSelected = { selectedService = it },
-                    onViewAllTransactions = { selectedTab = "Wallet" }
-                )
-                "Wallet" -> ActivityScreen(
-                    padding = padding,
-                    transactions = serverTransactions + transactions,
-                    isDemoSession = isDemoSession,
-                    isLoading = historyLoading,
-                    error = historyError,
-                    updatedAt = historyUpdatedAt,
-                    refreshMessage = historyRefreshMessage,
-                    onRefresh = { authToken?.let { token -> scope.launch { refreshServerHistory(token) } } },
-                    onReceiptClick = { transaction ->
-                        transaction.reference?.let { reference ->
-                            val isDemo = transaction.status.startsWith("Demo")
-                            val displayStatus = transaction.status.substringBefore(" · ")
-                            val note = when {
-                                isDemo -> "Demonstration record only. No bank, biller or payment provider was contacted and no real funds were moved."
-                                displayStatus == "Successful" -> "The wallet server reports this Paystack test deposit as successful. This is not a live-money receipt."
-                                displayStatus == "Pending" -> "This transaction is still pending. Do not treat the funds as available until the wallet server confirms success."
-                                displayStatus == "Failed" -> "The wallet server reports that this transaction failed. No successful deposit is recorded."
-                                else -> "Transaction status is shown as returned by the wallet server. Contact support if you need help."
-                            }
-                            transactionReceipt = TransactionReceipt(
-                                if (transaction.title == "Withdraw") "Withdrawal" else transaction.title,
-                                transaction.amount, reference, transaction.dateTime ?: "Date unavailable",
-                                if (isDemo) "Demo simulation" else "Paystack test", transaction.status, note
-                            )
-                        }
+                        )
                     }
-                )
-                "Payments" -> PaymentServicesScreen(padding) { selectedService = it }
-                else -> ProfileScreen(padding, currentUser ?: "Customer") {
-                    sessionStore.clear()
-                    authToken = null
-                    currentUser = null
-                    isDemoSession = false
-                    balance = 0.0
-                    serverTransactions.clear()
-                    transactions.clear()
-                    historyError = null
-                    selectedTab = "Home"
+                }
+                else -> when (selectedTab) {
+                    "Home" -> HomeScreen(
+                        padding = padding,
+                        balance = balance,
+                        customerName = currentUser ?: "Customer",
+                        transactions = (serverTransactions + transactions).sortedByDescending { it.dateTime ?: "" },
+                        isDemoSession = isDemoSession,
+                        isBalanceRefreshing = balanceRefreshing,
+                        balanceError = balanceError,
+                        balanceUpdatedAt = balanceUpdatedAt,
+                        onRefreshBalance = {
+                            if (!isDemoSession) authToken?.let { token ->
+                                scope.launch {
+                                    balanceRefreshing = true
+                                    balanceError = null
+                                    try {
+                                        balance = WalletApi.getWalletBalance(token)
+                                        balanceUpdatedAt = java.text.SimpleDateFormat("hh:mm a", Locale.getDefault()).format(java.util.Date())
+                                    } catch (error: Exception) {
+                                        balanceError = error.message ?: "Could not refresh your wallet balance."
+                                    } finally { balanceRefreshing = false }
+                                }
+                            }
+                        },
+                        onServiceSelected = { selectedService = it },
+                        onViewAllTransactions = { selectedTab = "Wallet" }
+                    )
+                    "Wallet" -> ActivityScreen(
+                        padding = padding,
+                        transactions = serverTransactions + transactions,
+                        isDemoSession = isDemoSession,
+                        isLoading = historyLoading,
+                        error = historyError,
+                        updatedAt = historyUpdatedAt,
+                        refreshMessage = historyRefreshMessage,
+                        onRefresh = { authToken?.let { token -> scope.launch { refreshServerHistory(token) } } },
+                        onReceiptClick = { transaction ->
+                            transaction.reference?.let { reference ->
+                                val isDemo = transaction.status.startsWith("Demo")
+                                val displayStatus = transaction.status.substringBefore(" · ")
+                                val note = when {
+                                    isDemo -> "Demonstration record only. No bank, biller or payment provider was contacted and no real funds were moved."
+                                    displayStatus == "Successful" -> "The wallet server reports this Paystack test deposit as successful. This is not a live-money receipt."
+                                    displayStatus == "Pending" -> "This transaction is still pending. Do not treat the funds as available until the wallet server confirms success."
+                                    displayStatus == "Failed" -> "The wallet server reports that this transaction failed. No successful deposit is recorded."
+                                    else -> "Transaction status is shown as returned by the wallet server. Contact support if you need help."
+                                }
+                                transactionReceipt = TransactionReceipt(
+                                    if (transaction.title == "Withdraw") "Withdrawal" else transaction.title,
+                                    transaction.amount, reference, transaction.dateTime ?: "Date unavailable",
+                                    if (isDemo) "Demo simulation" else "Paystack test", transaction.status, note
+                                )
+                            }
+                        }
+                    )
+                    "Payments" -> PaymentServicesScreen(padding) { selectedService = it }
+                    else -> ProfileScreen(padding, currentUser ?: "Customer") {
+                        sessionStore.clear()
+                        authToken = null
+                        currentUser = null
+                        isDemoSession = false
+                        balance = 0.0
+                        serverTransactions.clear()
+                        transactions.clear()
+                        historyError = null
+                        selectedTab = "Home"
+                    }
                 }
             }
-        }
-
-        selectedService?.let { service ->
-            if (service.name == "Add money" && !isDemoSession && authToken != null) {
-                PaystackDepositDialog(
-                    token = authToken!!,
-                    onDismiss = { selectedService = null },
-                    onVerified = { WalletApi.getWalletBalance(authToken!!) },
-                    onDepositComplete = { amount, newBalance, reference ->
-                        balance = newBalance
-                        transactionReceipt = TransactionReceipt(
-                            "Deposit", amount, reference,
-                            java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(java.util.Date()),
-                            "Paystack test", "Successful", "Test-mode deposit verified by the wallet server."
-                        )
-                        scope.launch { refreshServerHistory(authToken!!) }
-                    }
-                )
-            } else {
-                ServiceDialog(
-                    service = service,
-                    balance = balance,
-                    onDismiss = { selectedService = null },
-                    onComplete = { amount, target, isCredit ->
-                        if (isDemoSession) { if (isCredit) balance += amount else balance -= amount }
-                        val transactionDate = java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(java.util.Date())
-                        val withdrawalReference = if (service.name == "Withdraw") "DEMO-WD-${System.currentTimeMillis()}" else null
-                        transactions.add(
-                            0,
-                            WalletTransaction(
-                                title = service.name,
-                                detail = if (target.isBlank()) "Wallet funding" else target,
-                                amount = amount,
-                                isCredit = isCredit,
-                                status = "Demo · Not processed",
-                                reference = withdrawalReference,
-                                dateTime = transactionDate
-                            )
-                        )
-                        selectedService = null
-                        if (service.name == "Withdraw" && withdrawalReference != null) {
-                            transactionReceipt = TransactionReceipt(
-                                "Withdrawal", amount, withdrawalReference, transactionDate,
-                                "Bank withdrawal · Demo", "Demo · Not processed",
-                                "This is a demonstration receipt only. No withdrawal request was sent to a bank and no funds were transferred."
-                            )
-                        }
-                    }
-                )
-            }
-        }
-        transactionReceipt?.let { receipt ->
-            TransactionReceiptDialog(receipt = receipt, onDismiss = { transactionReceipt = null })
         }
         }
     }
@@ -507,7 +507,7 @@ private fun AuthScreen(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("WALLET", color = Teal, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text("MARKCOM WALLET", color = Teal, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         Text(
             if (isRegister) "Create your account" else "Welcome back",
