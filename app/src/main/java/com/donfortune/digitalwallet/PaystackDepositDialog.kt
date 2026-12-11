@@ -3,11 +3,17 @@ package com.donfortune.digitalwallet
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -18,17 +24,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
 
 @Composable
-fun PaystackDepositDialog(
+fun PaystackDepositScreen(
     token: String,
-    onDismiss: () -> Unit,
+    onBack: () -> Unit,
     onVerified: suspend () -> Double,
     onDepositComplete: (Double, Double, String) -> Unit
 ) {
@@ -39,88 +47,76 @@ fun PaystackDepositDialog(
     var message by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Add money · Paystack test") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(
+        modifier = Modifier.fillMaxSize().background(Color(0xFF071426)).padding(horizontal = 20.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        TextButton(onClick = onBack) { Text("‹  Back to Markcom Wallet", color = Color(0xFFFF8A00)) }
+        Text("Add money", color = Color(0xFFF4F6FA), fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("Paystack secure test checkout", color = Color(0xFF9AA9BC), fontSize = 13.sp)
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF10243B))) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (reference == null) {
-                    Text("Enter an amount to open Paystack's secure test checkout. Minimum ₦100.")
+                    Text("Enter an amount to open Paystack checkout. Minimum ₦100.", color = Color(0xFFF4F6FA))
                     OutlinedTextField(
                         value = amountText,
-                        onValueChange = { value ->
-                            amountText = value.filter { it.isDigit() || it == '.' }
-                            message = ""
-                        },
+                        onValueChange = { value -> amountText = value.filter { it.isDigit() || it == '.' }; message = "" },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Amount (₦)") },
-                        singleLine = true
+                        label = { Text("Amount (₦)") }, singleLine = true
                     )
                 } else {
-                    Text("Checkout opened. Complete the test payment in your browser, return here, then verify it.")
-                    Text("Reference: $reference", color = Color.Gray)
+                    Text("Checkout opened. Complete the test payment in your browser, return here, then verify it.", color = Color(0xFFF4F6FA))
+                    Text("Reference: $reference", color = Color(0xFF9AA9BC), fontSize = 12.sp)
                 }
-                if (message.isNotBlank()) Text(message, color = Color(0xFFB54747))
-                Text("TEST MODE ONLY · No live payment is enabled.", color = Color(0xFF718096))
+                if (message.isNotBlank()) Text(message, color = Color(0xFFFFB4B4), fontSize = 12.sp)
+                Text("TEST MODE ONLY · No live payment is enabled.", color = Color(0xFF9AA9BC), fontSize = 11.sp)
             }
-        },
-        confirmButton = {
-            Button(
-                enabled = !isLoading,
-                onClick = {
-                    scope.launch {
-                        isLoading = true
-                        try {
-                            val currentReference = reference
-                            if (currentReference == null) {
-                                val naira = amountText.toBigDecimalOrNull()
-                                if (naira == null || naira <= BigDecimal.ZERO) {
-                                    message = "Enter a valid amount."
-                                } else {
-                                    val kobo = naira.multiply(BigDecimal(100))
-                                        .setScale(0, RoundingMode.UNNECESSARY).longValueExact()
-                                    if (kobo < 10_000L || kobo > 5_000_000_000L) {
-                                        message = "Amount must be between ₦100 and ₦50,000,000."
-                                    } else {
-                                        val checkout = WalletApi.initializePaystackDeposit(token, kobo)
-                                        reference = checkout.reference
-                                        try {
-                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(checkout.authorizationUrl)))
-                                        } catch (_: ActivityNotFoundException) {
-                                            message = "No browser is available to open Paystack checkout."
-                                        }
-                                    }
-                                }
+        }
+        Button(
+            enabled = !isLoading,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF8A00)),
+            onClick = {
+                scope.launch {
+                    isLoading = true
+                    try {
+                        val currentReference = reference
+                        if (currentReference == null) {
+                            val naira = amountText.toBigDecimalOrNull()
+                            if (naira == null || naira <= BigDecimal.ZERO) {
+                                message = "Enter a valid amount."
                             } else {
-                                when (WalletApi.verifyPaystackDeposit(token, currentReference)) {
-                                    "success" -> {
-                                        val newBalance = onVerified()
-                                        onDepositComplete(amountText.toDouble(), newBalance, currentReference)
-                                        onDismiss()
+                                val kobo = naira.multiply(BigDecimal(100)).setScale(0, RoundingMode.UNNECESSARY).longValueExact()
+                                if (kobo < 10_000L || kobo > 5_000_000_000L) {
+                                    message = "Amount must be between ₦100 and ₦50,000,000."
+                                } else {
+                                    val checkout = WalletApi.initializePaystackDeposit(token, kobo)
+                                    reference = checkout.reference
+                                    try {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(checkout.authorizationUrl)))
+                                    } catch (_: ActivityNotFoundException) {
+                                        message = "No browser is available to open Paystack checkout."
                                     }
-                                    "pending" -> message = "Payment is not confirmed yet. Complete checkout and try verification again."
-                                    else -> message = "Payment is not confirmed. Your wallet has not been credited."
                                 }
                             }
-                        } catch (error: Exception) {
-                            message = error.message ?: "The payment request could not be completed. Please try again."
-                        } finally {
-                            isLoading = false
+                        } else {
+                            when (WalletApi.verifyPaystackDeposit(token, currentReference)) {
+                                "success" -> {
+                                    val newBalance = onVerified()
+                                    onDepositComplete(amountText.toDouble(), newBalance, currentReference)
+                                }
+                                "pending" -> message = "Payment is not confirmed yet. Complete checkout and try verification again."
+                                else -> message = "Payment is not confirmed. Your wallet has not been credited."
+                            }
                         }
-                    }
+                    } catch (error: Exception) {
+                        message = error.message ?: "The payment request could not be completed. Please try again."
+                    } finally { isLoading = false }
                 }
-            ) {
-                Text(
-                    when {
-                        isLoading -> "Please wait..."
-                        reference == null -> "Continue to Paystack"
-                        else -> "Verify payment"
-                    }
-                )
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
+        ) {
+            Text(when { isLoading -> "Please wait..."; reference == null -> "Continue to Paystack"; else -> "Verify payment" }, color = Color.White)
         }
-    )
+        OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Cancel", color = Color(0xFFF4F6FA)) }
+    }
 }
