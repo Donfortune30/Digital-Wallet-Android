@@ -70,6 +70,18 @@ class SecureSessionStore(context: Context) {
         }
     }
 
+    fun markBackgrounded() {
+        preferences.edit().putLong(KEY_BACKGROUND_AT, System.currentTimeMillis()).apply()
+    }
+
+    /** Returns true only when the app was continuously in the background for at least five minutes. */
+    fun consumeExpiredBackground(): Boolean {
+        val backgroundAt = preferences.getLong(KEY_BACKGROUND_AT, 0L)
+        preferences.edit().remove(KEY_BACKGROUND_AT).apply()
+        return backgroundAt > 0L &&
+            System.currentTimeMillis() - backgroundAt >= INACTIVITY_TIMEOUT_MS
+    }
+
     fun clear() {
         preferences.edit().clear().commit()
     }
@@ -96,6 +108,8 @@ class SecureSessionStore(context: Context) {
         const val PREFERENCES_NAME = "wallet_secure_session"
         const val KEY_IV = "session_iv"
         const val KEY_CIPHERTEXT = "session_ciphertext"
+        const val KEY_BACKGROUND_AT = "session_backgrounded_at"
+        const val INACTIVITY_TIMEOUT_MS = 5 * 60 * 1000L
         const val KEY_ALIAS = "wallet_session_aes_key"
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
