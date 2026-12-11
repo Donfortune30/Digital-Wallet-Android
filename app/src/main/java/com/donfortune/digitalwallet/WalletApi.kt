@@ -11,6 +11,8 @@ data class AuthSession(
     val fullName: String
 )
 
+class WalletApiException(message: String, val statusCode: Int) : IllegalStateException(message)
+
 data class PaystackCheckout(val reference: String, val authorizationUrl: String)
 data class ApiTransaction(
     val reference: String,
@@ -141,7 +143,7 @@ object WalletApi {
                         else -> "The wallet server could not complete the request ($status)."
                     }
                 }
-                throw IllegalStateException(message)
+                throw WalletApiException(message, status)
             }
             json
         } catch (error: java.net.SocketTimeoutException) {

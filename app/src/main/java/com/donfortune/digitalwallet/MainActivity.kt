@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -104,6 +105,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun WalletApp() {
+    val context = LocalContext.current
+    val sessionStore = remember(context) { SecureSessionStore(context) }
     var selectedTab by remember { mutableStateOf("Home") }
     var selectedService by remember { mutableStateOf<WalletService?>(null) }
     var balance by remember { mutableStateOf(125000.0) }
@@ -150,6 +153,29 @@ private fun WalletApp() {
     var authToken by remember { mutableStateOf<String?>(null) }
     var isDemoSession by remember { mutableStateOf(false) }
     var transactionReceipt by remember { mutableStateOf<TransactionReceipt?>(null) }
+    var isRestoringSession by remember { mutableStateOf(true) }
+    var sessionRestoreMessage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        val savedSession = sessionStore.load()
+        if (savedSession != null) {
+            try {
+                val restoredBalance = WalletApi.getWalletBalance(savedSession.token)
+                authToken = savedSession.token
+                currentUser = savedSession.fullName
+                balance = restoredBalance
+                isDemoSession = false
+                refreshServerHistory(savedSession.token)
+            } catch (error: Exception) {
+                if (error is WalletApiException && error.statusCode == 401) {
+                    sessionStore.clear()
+                } else {
+                    sessionRestoreMessage = "We couldn't reconnect to your saved session. Please sign in again."
+                }
+            }
+        }
+        isRestoringSession = false
+    }
 
     MaterialTheme(
         colorScheme = lightColorScheme(
@@ -174,6 +200,7 @@ private fun WalletApp() {
                     val session = WalletApi.register(name, email, phone, password)
                     val serverBalance = WalletApi.getWalletBalance(session.token)
                     refreshServerHistory(session.token)
+                    sessionStore.save(session)
                     authToken = session.token
                     currentUser = session.fullName
                     isDemoSession = false
@@ -183,12 +210,16 @@ private fun WalletApp() {
                     val session = WalletApi.login(identifier, password)
                     val serverBalance = WalletApi.getWalletBalance(session.token)
                     refreshServerHistory(session.token)
+                    sessionStore.save(session)
                     authToken = session.token
                     currentUser = session.fullName
                     isDemoSession = false
                     balance = serverBalance
                 },
+                initialMessage = sessionRestoreMessage,
+                isRestoringSession = isRestoringSession,
                 onExploreDemo = {
+                    sessionStore.clear()
                     authToken = null
                     serverTransactions.clear()
                     transactions.clear()
@@ -249,6 +280,7 @@ private fun WalletApp() {
                 )
                 "Payments" -> PaymentServicesScreen(padding) { selectedService = it }
                 else -> ProfileScreen(padding, currentUser ?: "Customer") {
+                    sessionStore.clear()
                     authToken = null
                     currentUser = null
                     isDemoSession = false
@@ -418,6 +450,8 @@ private fun ReceiptDetailRow(
 private fun AuthScreen(
     onRegister: suspend (String, String, String, String) -> Unit,
     onLogin: suspend (String, String) -> Unit,
+    initialMessage: String?,
+    isRestoringSession: Boolean,
     onExploreDemo: () -> Unit
 ) {
     var isRegister by remember { mutableStateOf(false) }
@@ -427,7 +461,7 @@ private fun AuthScreen(
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("") }
+    var message by remember(initialMessage) { mutableStateOf(initialMessage.orEmpty()) }
     var isLoading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -449,6 +483,10 @@ private fun AuthScreen(
             color = Muted, fontSize = 14.sp
         )
         Spacer(Modifier.height(24.dp))
+        if (isRestoringSession) {
+            Text("Restoring your secure session…", color = Muted, fontSize = 13.sp)
+            Spacer(Modifier.height(12.dp))
+        }
         if (isRegister) {
             OutlinedTextField(
                 value = name, onValueChange = { name = it; message = "" },
@@ -511,18 +549,18 @@ private fun AuthScreen(
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-            enabled = !isLoading,
+            enabled = !isLoading && !isRestoringSession,
             colors = ButtonDefaults.buttonColors(containerColor = Teal)
         ) {
             Text(if (isLoading) "Connecting..." else if (isRegister) "Create account" else "Login", color = Color.White)
         }
-        TextButton(onClick = {
+        TextButton(enabled = !isLoading && !isRestoringSession, onClick = {
             isRegister = !isRegister
             message = ""
         }) {
             Text(if (isRegister) "Already registered? Login" else "New here? Create an account", color = Ink)
         }
-        OutlinedButton(onClick = onExploreDemo, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = onExploreDemo, enabled = !isRestoringSession, modifier = Modifier.fillMaxWidth()) {
             Text("Explore demo without an account")
         }
         Spacer(Modifier.height(18.dp))
