@@ -25,6 +25,20 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.ConfirmationNumber
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -53,7 +67,7 @@ import java.util.Locale
 private val Ink = Color(0xFFF4F6FA)
 private val Teal = Color(0xFFFF8A00)
 private val Canvas = Color(0xFF071426)
-private val Muted = Color(0xFF9AA9BC)
+private val Muted = Color(0xFFB8C7D8)
 private val Success = Color(0xFF35C58A)
 private val KoboGreenLight = Color(0xFFFFB347)
 private val KoboGreenContainer = Color(0xFF25364D)
@@ -243,11 +257,21 @@ private fun WalletApp() {
             containerColor = Canvas,
             bottomBar = {
                 if (selectedService == null && transactionReceipt == null) NavigationBar(containerColor = CardSurface) {
-                    listOf("Home" to "⌂", "Wallet" to "▣", "Services" to "▦", "Profile" to "○").forEach { item ->
+                    listOf("Home", "Wallet", "Services", "Profile").forEach { item ->
                         NavigationBarItem(
                             selected = selectedTab == item.first,
                             onClick = { selectedTab = item.first },
-                            icon = { Text(item.second, fontSize = 20.sp) },
+                            icon = {
+                                Icon(
+                                    imageVector = when (item) {
+                                        "Home" -> Icons.Filled.Home
+                                        "Wallet" -> Icons.Filled.AccountBalanceWallet
+                                        "Services" -> Icons.Filled.GridView
+                                        else -> Icons.Filled.Person
+                                    },
+                                    contentDescription = item
+                                )
+                            },
                             label = { Text(item.first) }
                         )
                     }
@@ -410,7 +434,7 @@ private fun TransactionReceiptScreen(
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text("‹  Back", color = Teal) }
-            Text("TRANSACTION RECEIPT", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("TRANSACTION RECEIPT", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = CardSurface)) {
@@ -675,8 +699,22 @@ private fun HomeScreen(
                                 verticalArrangement = Arrangement.SpaceEvenly,
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text(service.symbol, color = Ink, fontSize = 23.sp)
-                                Text(service.name, color = Ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                Icon(
+                                    imageVector = when (service.name) {
+                                        "Airtime" -> Icons.Filled.PhoneAndroid
+                                        "Data" -> Icons.Filled.Wifi
+                                        "E-pin" -> Icons.Filled.ConfirmationNumber
+                                        "TV" -> Icons.Filled.Tv
+                                        "Electricity" -> Icons.Filled.Bolt
+                                        "Transfer" -> Icons.Filled.SwapHoriz
+                                        "Withdraw" -> Icons.Filled.AccountBalance
+                                        else -> Icons.Filled.VerifiedUser
+                                    },
+                                    contentDescription = service.name,
+                                    tint = Color(0xFFFFC94A),
+                                    modifier = Modifier.size(26.dp)
+                                )
+                                Text(service.name, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
