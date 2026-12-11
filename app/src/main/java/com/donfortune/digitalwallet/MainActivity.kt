@@ -483,7 +483,80 @@ private fun TransactionReceiptScreen(
     }
 }
 
-${helper}@Composable
+private fun createReceiptImage(context: android.content.Context, receipt: TransactionReceipt): Uri {
+    val width = 1080; val height = 1480
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val canvas = NativeCanvas(bitmap)
+    val navy = android.graphics.Color.rgb(7, 20, 38)
+    val card = android.graphics.Color.rgb(16, 36, 59)
+    val orange = android.graphics.Color.rgb(255, 138, 0)
+    val white = android.graphics.Color.rgb(244, 246, 250)
+    val muted = android.graphics.Color.rgb(184, 199, 216)
+    val green = android.graphics.Color.rgb(53, 197, 138)
+    val amber = android.graphics.Color.rgb(255, 179, 71)
+    canvas.drawColor(navy)
+    val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = card }
+    canvas.drawRoundRect(RectF(48f, 48f, 1032f, 1432f), 42f, 42f, backgroundPaint)
+    backgroundPaint.color = orange
+    canvas.drawRoundRect(RectF(48f, 48f, 1032f, 330f), 42f, 42f, backgroundPaint)
+    backgroundPaint.color = navy
+    canvas.drawRect(48f, 260f, 1032f, 330f, backgroundPaint)
+    fun drawText(value: String, x: Float, y: Float, size: Float, color: Int, bold: Boolean = false) {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color; textSize = size; typeface = Typeface.create("sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL) }
+        canvas.drawText(value, x, y, p)
+    }
+    fun drawWrapped(value: String, x: Float, startY: Float, maxWidth: Float, size: Float, color: Int): Float {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = size; this.color = color }
+        var y = startY; var line = ""
+        value.split(Regex("\\s+")).forEach { word ->
+            val candidate = if (line.isEmpty()) word else "$line $word"
+            if (p.measureText(candidate) > maxWidth && line.isNotEmpty()) { canvas.drawText(line, x, y, p); y += size + 12f; line = word } else line = candidate
+        }
+        if (line.isNotEmpty()) { canvas.drawText(line, x, y, p); y += size + 12f }
+        return y
+    }
+    drawText("MARKCOM", 100f, 145f, 54f, navy, true)
+    drawText("W A L L E T", 102f, 205f, 25f, navy, true)
+    drawText("OFFICIAL TRANSACTION RECEIPT", 100f, 390f, 28f, muted, true)
+    drawText(receipt.transactionType.uppercase(Locale.ROOT), 100f, 455f, 40f, white, true)
+    drawText("₦${formatMoney(receipt.amount)}", 100f, 565f, 76f, white, true)
+    val statusColor = if (receipt.status.equals("Successful", true)) green else amber
+    drawText("STATUS  ·  ${receipt.status.uppercase(Locale.ROOT)}", 100f, 635f, 26f, statusColor, true)
+    val divider = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(48, 68, 93); strokeWidth = 2f }
+    canvas.drawLine(100f, 700f, 980f, 700f, divider)
+    val rows = listOf("TRANSACTION TYPE" to receipt.transactionType, "PAYMENT METHOD" to receipt.method, "DATE & TIME" to receipt.dateTime, "REFERENCE" to receipt.reference)
+    var y = 765f
+    rows.forEach { (label, value) -> drawText(label, 100f, y, 21f, muted, true); y += 42f; y = drawWrapped(value, 100f, y, 880f, 28f, white) + 25f }
+    canvas.drawLine(100f, y, 980f, y, divider)
+    y += 58f
+    drawText("IMPORTANT NOTE", 100f, y, 21f, muted, true)
+    drawWrapped(receipt.note, 100f, y + 48f, 880f, 24f, white)
+    drawText("Thank you for using Markcom Wallet", 100f, 1360f, 25f, orange, true)
+    drawText("Keep this receipt for your records.", 100f, 1400f, 19f, muted)
+    val directory = File(context.cacheDir, "receipts").apply { mkdirs() }
+    val file = File(directory, "markcom-receipt-${System.currentTimeMillis()}.png")
+    FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    bitmap.recycle()
+    return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+}
+
+@Composable
+private fun NotificationsScreen(onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(Canvas).padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TextButton(onClick = onBack) { Text("‹  Back", color = Teal) }
+            Text("Notifications", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Filled.Notifications, contentDescription = null, tint = Teal, modifier = Modifier.size(34.dp))
+                Text("You're all caught up", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text("New wallet and account updates will appear here when notifications are enabled.", color = Muted, fontSize = 13.sp)
+            }
+        }
+    }
+}
+@Composable
 private fun ReceiptDetailRow(
     label: String,
     value: String,
