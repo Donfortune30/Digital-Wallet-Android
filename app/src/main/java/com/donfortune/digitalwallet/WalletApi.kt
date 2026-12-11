@@ -169,7 +169,7 @@ object WalletApi {
             val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             val json = if (responseText.isBlank()) JSONObject() else JSONObject(responseText)
             if (status !in 200..299) {
-                val message = json.optString("error").ifBlank {
+                val baseMessage = json.optString("error").ifBlank {
                     when (status) {
                         401 -> "Your login details are incorrect or your session has expired."
                         409 -> "An account with these details already exists."
@@ -177,6 +177,10 @@ object WalletApi {
                         else -> "The wallet server could not complete the request ($status)."
                     }
                 }
+                val retryAfter = json.optInt("retryAfterSeconds", 0).coerceIn(0, 900)
+                val message = if (status == 429 && retryAfter > 0) {
+                    "$baseMessage Try again in about $retryAfter seconds."
+                } else baseMessage
                 throw WalletApiException(message, status)
             }
             json
