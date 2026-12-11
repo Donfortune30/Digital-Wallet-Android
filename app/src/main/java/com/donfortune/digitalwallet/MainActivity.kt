@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -243,8 +242,8 @@ private fun WalletApp() {
         Scaffold(
             containerColor = Canvas,
             bottomBar = {
-                NavigationBar(containerColor = CardSurface) {
-                    listOf("Home" to "⌂", "Wallet" to "▣", "Payments" to "▦", "Profile" to "○").forEach { item ->
+                if (selectedService == null && transactionReceipt == null) NavigationBar(containerColor = CardSurface) {
+                    listOf("Home" to "⌂", "Wallet" to "▣", "Services" to "▦", "Profile" to "○").forEach { item ->
                         NavigationBarItem(
                             selected = selectedTab == item.first,
                             onClick = { selectedTab = item.first },
@@ -255,143 +254,145 @@ private fun WalletApp() {
                 }
             }
         ) { padding ->
-            when (selectedTab) {
-                "Home" -> HomeScreen(
-                    padding = padding,
-                    balance = balance,
-                    customerName = currentUser ?: "Customer",
-                    transactions = (serverTransactions + transactions).sortedByDescending { it.dateTime ?: "" },
-                    isDemoSession = isDemoSession,
-                    isBalanceRefreshing = balanceRefreshing,
-                    balanceError = balanceError,
-                    balanceUpdatedAt = balanceUpdatedAt,
-                    onRefreshBalance = {
-                        if (!isDemoSession) authToken?.let { token ->
-                            scope.launch {
-                                balanceRefreshing = true
-                                balanceError = null
-                                try {
-                                    balance = WalletApi.getWalletBalance(token)
-                                    balanceUpdatedAt = java.text.SimpleDateFormat("hh:mm a", Locale.getDefault()).format(java.util.Date())
-                                } catch (error: Exception) {
-                                    balanceError = error.message ?: "Could not refresh your wallet balance."
-                                } finally {
-                                    balanceRefreshing = false
+            when {
+                transactionReceipt != null -> TransactionReceiptScreen(
+                    receipt = transactionReceipt!!,
+                    onBack = { transactionReceipt = null }
+                )
+                selectedService != null -> {
+                    val service = selectedService!!
+                    if (service.name == "Add money" && !isDemoSession && authToken != null) {
+                        PaystackDepositScreen(
+                            token = authToken!!,
+                            onBack = { selectedService = null },
+                            onVerified = { WalletApi.getWalletBalance(authToken!!) },
+                            onDepositComplete = { amount, newBalance, reference ->
+                                selectedService = null
+                                balance = newBalance
+                                transactionReceipt = TransactionReceipt(
+                                    "Deposit", amount, reference,
+                                    java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(java.util.Date()),
+                                    "Paystack test", "Successful", "Test-mode deposit verified by the wallet server."
+                                )
+                                scope.launch { refreshServerHistory(authToken!!) }
+                            }
+                        )
+                    } else {
+                        ServiceFormScreen(
+                            service = service,
+                            balance = balance,
+                            onBack = { selectedService = null },
+                            onComplete = { amount, target, isCredit ->
+                                if (isDemoSession) { if (isCredit) balance += amount else balance -= amount }
+                                val transactionDate = java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(java.util.Date())
+                                val withdrawalReference = if (service.name == "Withdraw") "DEMO-WD-${System.currentTimeMillis()}" else null
+                                transactions.add(
+                                    0,
+                                    WalletTransaction(
+                                        title = service.name,
+                                        detail = if (target.isBlank()) "Wallet funding" else target,
+                                        amount = amount,
+                                        isCredit = isCredit,
+                                        status = "Demo · Not processed",
+                                        reference = withdrawalReference,
+                                        dateTime = transactionDate
+                                    )
+                                )
+                                selectedService = null
+                                if (service.name == "Withdraw" && withdrawalReference != null) {
+                                    transactionReceipt = TransactionReceipt(
+                                        "Withdrawal", amount, withdrawalReference, transactionDate,
+                                        "Bank withdrawal · Demo", "Demo · Not processed",
+                                        "This is a demonstration receipt only. No withdrawal request was sent to a bank and no funds were transferred."
+                                    )
                                 }
                             }
-                        }
-                    },
-                    onServiceSelected = { selectedService = it },
-                    onViewAllTransactions = { selectedTab = "Wallet" }
-                )
-                "Wallet" -> ActivityScreen(
-                    padding = padding,
-                    transactions = serverTransactions + transactions,
-                    isDemoSession = isDemoSession,
-                    isLoading = historyLoading,
-                    error = historyError,
-                    updatedAt = historyUpdatedAt,
-                    refreshMessage = historyRefreshMessage,
-                    onRefresh = { authToken?.let { token -> scope.launch { refreshServerHistory(token) } } },
-                    onReceiptClick = { transaction ->
-                        transaction.reference?.let { reference ->
-                            val isDemo = transaction.status.startsWith("Demo")
-                            val displayStatus = transaction.status.substringBefore(" · ")
-                            val note = when {
-                                isDemo -> "Demonstration record only. No bank, biller or payment provider was contacted and no real funds were moved."
-                                displayStatus == "Successful" -> "The wallet server reports this Paystack test deposit as successful. This is not a live-money receipt."
-                                displayStatus == "Pending" -> "This transaction is still pending. Do not treat the funds as available until the wallet server confirms success."
-                                displayStatus == "Failed" -> "The wallet server reports that this transaction failed. No successful deposit is recorded."
-                                else -> "Transaction status is shown as returned by the wallet server. Contact support if you need help."
-                            }
-                            transactionReceipt = TransactionReceipt(
-                                if (transaction.title == "Withdraw") "Withdrawal" else transaction.title,
-                                transaction.amount, reference, transaction.dateTime ?: "Date unavailable",
-                                if (isDemo) "Demo simulation" else "Paystack test", transaction.status, note
-                            )
-                        }
+                        )
                     }
-                )
-                "Payments" -> PaymentServicesScreen(padding) { selectedService = it }
-                else -> ProfileScreen(padding, currentUser ?: "Customer") {
-                    sessionStore.clear()
-                    authToken = null
-                    currentUser = null
-                    isDemoSession = false
-                    balance = 0.0
-                    serverTransactions.clear()
-                    transactions.clear()
-                    historyError = null
-                    selectedTab = "Home"
+                }
+                else -> when (selectedTab) {
+                    "Home" -> HomeScreen(
+                        padding = padding,
+                        balance = balance,
+                        customerName = currentUser ?: "Customer",
+                        transactions = (serverTransactions + transactions).sortedByDescending { it.dateTime ?: "" },
+                        isDemoSession = isDemoSession,
+                        isBalanceRefreshing = balanceRefreshing,
+                        balanceError = balanceError,
+                        balanceUpdatedAt = balanceUpdatedAt,
+                        onRefreshBalance = {
+                            if (!isDemoSession) authToken?.let { token ->
+                                scope.launch {
+                                    balanceRefreshing = true
+                                    balanceError = null
+                                    try {
+                                        balance = WalletApi.getWalletBalance(token)
+                                        balanceUpdatedAt = java.text.SimpleDateFormat("hh:mm a", Locale.getDefault()).format(java.util.Date())
+                                    } catch (error: Exception) {
+                                        balanceError = error.message ?: "Could not refresh your wallet balance."
+                                    } finally { balanceRefreshing = false }
+                                }
+                            }
+                        },
+                        onServiceSelected = { selectedService = it },
+                        onViewAllTransactions = { selectedTab = "Wallet" }
+                    )
+                    "Wallet" -> ActivityScreen(
+                        padding = padding,
+                        transactions = serverTransactions + transactions,
+                        isDemoSession = isDemoSession,
+                        isLoading = historyLoading,
+                        error = historyError,
+                        updatedAt = historyUpdatedAt,
+                        refreshMessage = historyRefreshMessage,
+                        onRefresh = { authToken?.let { token -> scope.launch { refreshServerHistory(token) } } },
+                        onReceiptClick = { transaction ->
+                            transaction.reference?.let { reference ->
+                                val isDemo = transaction.status.startsWith("Demo")
+                                val displayStatus = transaction.status.substringBefore(" · ")
+                                val note = when {
+                                    isDemo -> "Demonstration record only. No bank, biller or payment provider was contacted and no real funds were moved."
+                                    displayStatus == "Successful" -> "The wallet server reports this Paystack test deposit as successful. This is not a live-money receipt."
+                                    displayStatus == "Pending" -> "This transaction is still pending. Do not treat the funds as available until the wallet server confirms success."
+                                    displayStatus == "Failed" -> "The wallet server reports that this transaction failed. No successful deposit is recorded."
+                                    else -> "Transaction status is shown as returned by the wallet server. Contact support if you need help."
+                                }
+                                transactionReceipt = TransactionReceipt(
+                                    if (transaction.title == "Withdraw") "Withdrawal" else transaction.title,
+                                    transaction.amount, reference, transaction.dateTime ?: "Date unavailable",
+                                    if (isDemo) "Demo simulation" else "Paystack test", transaction.status, note
+                                )
+                            }
+                        }
+                    )
+                    "Services" -> PaymentServicesScreen(padding) { selectedService = it }
+                    else -> ProfileScreen(padding, currentUser ?: "Customer") {
+                        sessionStore.clear()
+                        authToken = null
+                        currentUser = null
+                        isDemoSession = false
+                        balance = 0.0
+                        serverTransactions.clear()
+                        transactions.clear()
+                        historyError = null
+                        selectedTab = "Home"
+                    }
                 }
             }
-        }
-
-        selectedService?.let { service ->
-            if (service.name == "Add money" && !isDemoSession && authToken != null) {
-                PaystackDepositDialog(
-                    token = authToken!!,
-                    onDismiss = { selectedService = null },
-                    onVerified = { WalletApi.getWalletBalance(authToken!!) },
-                    onDepositComplete = { amount, newBalance, reference ->
-                        balance = newBalance
-                        transactionReceipt = TransactionReceipt(
-                            "Deposit", amount, reference,
-                            java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(java.util.Date()),
-                            "Paystack test", "Successful", "Test-mode deposit verified by the wallet server."
-                        )
-                        scope.launch { refreshServerHistory(authToken!!) }
-                    }
-                )
-            } else {
-                ServiceDialog(
-                    service = service,
-                    balance = balance,
-                    onDismiss = { selectedService = null },
-                    onComplete = { amount, target, isCredit ->
-                        if (isDemoSession) { if (isCredit) balance += amount else balance -= amount }
-                        val transactionDate = java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(java.util.Date())
-                        val withdrawalReference = if (service.name == "Withdraw") "DEMO-WD-${System.currentTimeMillis()}" else null
-                        transactions.add(
-                            0,
-                            WalletTransaction(
-                                title = service.name,
-                                detail = if (target.isBlank()) "Wallet funding" else target,
-                                amount = amount,
-                                isCredit = isCredit,
-                                status = "Demo · Not processed",
-                                reference = withdrawalReference,
-                                dateTime = transactionDate
-                            )
-                        )
-                        selectedService = null
-                        if (service.name == "Withdraw" && withdrawalReference != null) {
-                            transactionReceipt = TransactionReceipt(
-                                "Withdrawal", amount, withdrawalReference, transactionDate,
-                                "Bank withdrawal · Demo", "Demo · Not processed",
-                                "This is a demonstration receipt only. No withdrawal request was sent to a bank and no funds were transferred."
-                            )
-                        }
-                    }
-                )
-            }
-        }
-        transactionReceipt?.let { receipt ->
-            TransactionReceiptDialog(receipt = receipt, onDismiss = { transactionReceipt = null })
         }
         }
     }
 }
 
 @Composable
-private fun TransactionReceiptDialog(
+private fun TransactionReceiptScreen(
     receipt: TransactionReceipt,
-    onDismiss: () -> Unit
+    onBack: () -> Unit
 ) {
     val context = LocalContext.current
     val isSuccess = receipt.status == "Successful"
     val shareText = """
-        WALLET ${receipt.transactionType.uppercase()} RECEIPT
+        MARKCOM WALLET ${receipt.transactionType.uppercase()} RECEIPT
 
         Amount: ₦${formatMoney(receipt.amount)}
         Transaction: ${receipt.transactionType}
@@ -402,71 +403,50 @@ private fun TransactionReceiptDialog(
 
         ${receipt.note}
     """.trimIndent()
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Transaction receipt", color = Ink, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                Text("WALLET · OFFICIAL TRANSACTION SUMMARY", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    color = if (isSuccess) Success else Color(0xFF8A641D)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(if (isSuccess) "✓" else "!", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-                        Text(if (isSuccess) "TRANSACTION SUCCESSFUL" else "DEMO RECEIPT · NOT PROCESSED", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Text("₦${formatMoney(receipt.amount)}", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Bold)
-                        Text(receipt.transactionType, color = Color.White.copy(alpha = 0.88f), fontSize = 12.sp)
-                    }
-                }
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(11.dp)
-                ) {
-                    ReceiptDetailRow("Status", receipt.status, if (isSuccess) Success else Color(0xFF8A641D))
-                    ReceiptDetailRow("Payment method", receipt.method)
-                    ReceiptDetailRow("Date & time", receipt.dateTime)
-                    ReceiptDetailRow("Reference", receipt.reference)
-                }
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (isSuccess) KoboGreenContainer else Color(0xFFFFF4DD)
-                ) {
-                    Text(receipt.note, modifier = Modifier.padding(12.dp), color = Ink, fontSize = 11.sp)
-                }
-                Text("Keep this receipt for your records.", color = Muted, fontSize = 10.sp)
-            }
-        },
-        confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = {
-                    val intent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, "Wallet ${receipt.transactionType.lowercase()} receipt")
-                        putExtra(Intent.EXTRA_TEXT, shareText)
-                    }
-                    context.startActivity(Intent.createChooser(intent, "Share receipt"))
-                }) { Text("Share", color = Teal) }
-                Button(onClick = onDismiss, colors = ButtonDefaults.buttonColors(containerColor = Teal)) {
-                    Text("Done", color = Color.White)
-                }
+    Column(
+        modifier = Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Text("‹  Back", color = Teal) }
+            Text("TRANSACTION RECEIPT", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        }
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = CardSurface)) {
+            Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(if (isSuccess) "✓" else "!", color = if (isSuccess) Success else Color(0xFFFFB347), fontSize = 32.sp)
+                Text(if (isSuccess) "TRANSACTION SUCCESSFUL" else "TRANSACTION STATUS", color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("₦${formatMoney(receipt.amount)}", color = Ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Text(receipt.transactionType, color = Muted, fontSize = 13.sp)
             }
         }
-    )
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface)) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                ReceiptDetailRow("Status", receipt.status, if (isSuccess) Success else Color(0xFFFFB347))
+                ReceiptDetailRow("Payment method", receipt.method)
+                ReceiptDetailRow("Date & time", receipt.dateTime)
+                ReceiptDetailRow("Reference", receipt.reference)
+            }
+        }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface)) {
+            Text(receipt.note, modifier = Modifier.padding(16.dp), color = Muted, fontSize = 12.sp)
+        }
+        Button(
+            onClick = {
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "Markcom Wallet ${receipt.transactionType.lowercase()} receipt")
+                    putExtra(Intent.EXTRA_TEXT, shareText)
+                }
+                context.startActivity(Intent.createChooser(intent, "Share receipt"))
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Teal)
+        ) { Text("Share receipt", color = Color.White) }
+        Text("Keep this receipt for your records.", color = Muted, fontSize = 11.sp)
+    }
 }
 
 @Composable
@@ -507,7 +487,7 @@ private fun AuthScreen(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("WALLET", color = Teal, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text("MARKCOM WALLET", color = Teal, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         Text(
             if (isRegister) "Create your account" else "Welcome back",
@@ -622,109 +602,146 @@ private fun HomeScreen(
     onViewAllTransactions: () -> Unit
 ) {
     var balanceVisible by remember { mutableStateOf(true) }
-    val moneyIn = transactions.filter { it.isCredit && it.status.startsWith("Successful") }
-        .sumOf { it.amount }
-    val moneyOut = transactions.filter { !it.isCredit && it.status.startsWith("Successful") }
-        .sumOf { it.amount }
-    val recent = transactions.take(3)
+    val recent = transactions.take(2)
     Column(
         modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+            .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Hello, ${customerName.substringBefore(' ')} 👋", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text("Your money, made simple", color = Muted, fontSize = 14.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("MARKCOM WALLET", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("Welcome, ${customerName.substringBefore(' ')}", color = Muted, fontSize = 12.sp)
+            }
+            Text("◉   ♧", color = Ink, fontSize = 22.sp)
         }
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = Teal)) {
-            Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Card(
+            Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF062543))
+        ) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (isDemoSession) "AVAILABLE BALANCE · DEMO" else "AVAILABLE BALANCE", color = Color(0xFFD4E4EE), fontSize = 12.sp)
+                    Text(if (isDemoSession) "AVAILABLE BALANCE · DEMO" else "AVAILABLE BALANCE", color = Color(0xFFCBD7E4), fontSize = 11.sp)
                     TextButton(onClick = { balanceVisible = !balanceVisible }) {
-                        Text(if (balanceVisible) "Hide" else "Show", color = Color.White)
+                        Text(if (balanceVisible) "◉" else "◎", color = Ink, fontSize = 18.sp)
                     }
                 }
                 Text(if (balanceVisible) "₦${formatMoney(balance)}" else "₦ ••••••",
-                    color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(when {
+                    color = Ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    when {
                         isDemoSession -> "Demo balance · not real funds"
                         isBalanceRefreshing -> "Refreshing balance…"
                         balanceUpdatedAt != null -> "Last updated $balanceUpdatedAt"
-                        else -> "Server balance · read only"
-                    }, color = Color.White.copy(alpha = 0.82f), fontSize = 11.sp)
-                    if (!isDemoSession) TextButton(onClick = onRefreshBalance, enabled = !isBalanceRefreshing) {
-                        Text(if (isBalanceRefreshing) "Please wait" else "Refresh", color = Color.White)
-                    }
-                }
-                if (!balanceError.isNullOrBlank()) Text(balanceError, color = Color.White, fontSize = 11.sp)
+                        else -> "Wallet balance"
+                    },
+                    color = Color(0xFFB8C7D7), fontSize = 11.sp
+                )
+                if (!balanceError.isNullOrBlank()) Text(balanceError, color = Color(0xFFFFB4B4), fontSize = 11.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = { onServiceSelected(WalletService("Add money", "＋", "Paystack test checkout")) },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF071426))) {
-                        Text("＋ Add money", color = Color.White)
-                    }
-                    OutlinedButton(onClick = { onServiceSelected(walletServices.first { it.name == "Transfer" }) },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) { Text("Transfer") }
-                    OutlinedButton(onClick = { onServiceSelected(walletServices.first { it.name == "Withdraw" }) },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) { Text("Withdraw") }
-                }
-            }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Account overview", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = CardSurface)) {
-                    Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Money received", color = Muted, fontSize = 11.sp)
-                        Text("₦${formatMoney(moneyIn)}", color = Success, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                        Text("Successful credits only", color = Muted, fontSize = 9.sp)
-                    }
-                }
-                Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = CardSurface)) {
-                    Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Money spent", color = Muted, fontSize = 11.sp)
-                        Text("₦${formatMoney(moneyOut)}", color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                        Text("Successful debits only", color = Muted, fontSize = 9.sp)
+                    Button(
+                        onClick = { onServiceSelected(WalletService("Add money", "＋", "Paystack test checkout")) },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF073C5B))
+                    ) { Text("＋  Add Money", color = Ink) }
+                    OutlinedButton(
+                        onClick = onViewAllTransactions,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Ink)
+                    ) { Text("◷  History") }
+                    if (!isDemoSession) {
+                        TextButton(onClick = onRefreshBalance, enabled = !isBalanceRefreshing) {
+                            Text(if (isBalanceRefreshing) "…" else "↻", color = Ink, fontSize = 18.sp)
+                        }
                     }
                 }
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Recent transactions", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                TextButton(onClick = onViewAllTransactions) {
-                    Text("View all", color = Teal)
+                Text("Services", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("More", color = Color(0xFFFFC94A), fontSize = 12.sp)
+            }
+            walletServices.chunked(4).forEach { rowServices ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowServices.forEach { service ->
+                        Card(
+                            onClick = { onServiceSelected(service) },
+                            modifier = Modifier.weight(1f).height(96.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = ElevatedSurface)
+                        ) {
+                            Column(
+                                Modifier.fillMaxSize().padding(8.dp),
+                                verticalArrangement = Arrangement.SpaceEvenly,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(service.symbol, color = Ink, fontSize = 23.sp)
+                                Text(service.name, color = Ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                    repeat(4 - rowServices.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            if (recent.isEmpty()) {
-                Card(colors = CardDefaults.cardColors(containerColor = CardSurface)) {
-                    Text("Your latest wallet activity will appear here.", Modifier.padding(16.dp), color = Muted, fontSize = 12.sp)
-                }
-            } else recent.forEach { tx ->
-                Card(colors = CardDefaults.cardColors(containerColor = CardSurface), shape = RoundedCornerShape(14.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(tx.title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            Text(tx.dateTime ?: tx.status, color = Muted, fontSize = 10.sp)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Rewards", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf("🪙" to "Cashback", "📣" to "Referrals").forEach { item ->
+                    Card(Modifier.weight(1f), shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = ElevatedSurface)) {
+                        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Text(item.first, fontSize = 23.sp)
+                            Text(item.second, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Coming soon", color = Muted, fontSize = 10.sp)
                         }
-                        Text((if (tx.isCredit) "+" else "−") + "₦" + formatMoney(tx.amount),
-                            color = if (tx.isCredit) Success else Ink, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     }
                 }
             }
         }
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = CardSurface), shape = RoundedCornerShape(18.dp)) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(if (isDemoSession) "Demo wallet" else "Wallet status", color = Ink, fontWeight = FontWeight.Bold)
-                Text(if (isDemoSession) "You can explore the forms and simulate transactions. No bank, biller or payment provider is contacted."
-                    else "Deposits use Paystack test checkout and are credited only after server-side verification. Transfers, withdrawals and bill services remain simulations.",
-                    color = Muted, fontSize = 12.sp)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Recent transactions", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = onViewAllTransactions) { Text("View All", color = Color(0xFFFFC94A), fontSize = 12.sp) }
             }
+            if (recent.isEmpty()) {
+                Card(colors = CardDefaults.cardColors(containerColor = ElevatedSurface), shape = RoundedCornerShape(16.dp)) {
+                    Text("Your latest wallet activity will appear here.", Modifier.padding(16.dp), color = Muted, fontSize = 12.sp)
+                }
+            } else {
+                Card(colors = CardDefaults.cardColors(containerColor = ElevatedSurface), shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.padding(horizontal = 14.dp)) {
+                        recent.forEachIndexed { index, tx ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 13.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(if (tx.isCredit) "↓" else "↑", color = Color(0xFFFFC94A), fontSize = 19.sp)
+                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(tx.title, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(tx.dateTime ?: tx.status, color = Muted, fontSize = 10.sp)
+                                    }
+                                }
+                                Text((if (tx.isCredit) "+" else "−") + "₦" + formatMoney(tx.amount),
+                                    color = if (tx.isCredit) Success else Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            if (index < recent.lastIndex) androidx.compose.material3.HorizontalDivider(color = OutlineColor)
+                        }
+                    }
+                }
+            }
+        }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface), shape = RoundedCornerShape(16.dp)) {
+            Text(
+                if (isDemoSession) "Demo mode is active. No bank, biller or payment provider is contacted."
+                else "Paystack deposits use test checkout. Transfers, withdrawals and bill services are demo simulations.",
+                modifier = Modifier.padding(14.dp), color = Muted, fontSize = 10.sp
+            )
         }
     }
 }
-
 
 @Composable
 private fun PaymentServicesScreen(
@@ -784,10 +801,10 @@ private fun ServiceTile(
 }
 
 @Composable
-private fun ServiceDialog(
+private fun ServiceFormScreen(
     service: WalletService,
     balance: Double,
-    onDismiss: () -> Unit,
+    onBack: () -> Unit,
     onComplete: (amount: Double, target: String, isCredit: Boolean) -> Unit
 ) {
     var target by remember(service.name) { mutableStateOf("") }
@@ -795,112 +812,81 @@ private fun ServiceDialog(
     var amountText by remember(service.name) { mutableStateOf("") }
     var verified by remember(service.name) { mutableStateOf(false) }
     var message by remember(service.name) { mutableStateOf("") }
-
     val isVerify = service.name == "Verify account"
     val isAddMoney = service.name == "Add money"
     val needsBank = service.name == "Transfer" || service.name == "Withdraw" || isVerify
     val isCredit = isAddMoney
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(service.name, color = Ink, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(service.description, color = Muted)
-                if (!isAddMoney) {
-                    OutlinedTextField(
-                        value = target,
-                        onValueChange = {
-                            target = it
-                            verified = false
-                            message = ""
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text(service.targetLabel) },
-                        singleLine = true
-                    )
-                }
-                if (needsBank) {
-                    OutlinedTextField(
-                        value = bank,
-                        onValueChange = {
-                            bank = it
-                            verified = false
-                            message = ""
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Bank name") },
-                        singleLine = true
-                    )
-                }
-                if (!isVerify) {
-                    OutlinedTextField(
-                        value = amountText,
-                        onValueChange = { amountText = it.filter { char -> char.isDigit() || char == '.' } },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Amount (₦)") },
-                        singleLine = true
-                    )
-                }
-                if (isVerify && verified) {
-                    Text("DEMO MATCH: Alex Demo Customer", color = Success, fontWeight = FontWeight.SemiBold)
-                    Text("This is a sample result, not a bank/provider verification.", color = Muted, fontSize = 12.sp)
-                }
-                if (message.isNotBlank()) {
-                    Text(message, color = Color(0xFFB54747), fontSize = 12.sp)
-                }
-                Text(
-                    "DEMO ONLY · No real payment or bank request is sent.",
-                    color = Muted,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        },
-        confirmButton = {
-            if (isVerify) {
-                Button(
-                    onClick = {
-                        if (!WalletValidation.isValidAccountNumber(target)) {
-                            message = "Enter a valid 10-digit account number."
-                        } else if (bank.isBlank()) {
-                            message = "Enter the bank name."
-                        } else {
-                            verified = true
-                            message = ""
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = Teal)
-                ) { Text("Verify (demo)") }
-            } else {
-                Button(
-                    onClick = {
-                        val amount = WalletValidation.parseAmount(amountText)
-                        when {
-                            amount == null -> message = "Enter an amount greater than zero."
-                            !isAddMoney && target.isBlank() -> message = "Enter the required recipient details."
-                            needsBank && bank.isBlank() -> message = "Enter the bank name."
-                            (service.name == "Transfer" || service.name == "Withdraw") &&
-                                !WalletValidation.isValidAccountNumber(target) ->
-                                message = "Account number must contain exactly 10 digits."
-                            (service.name == "Airtime" || service.name == "Data") &&
-                                !WalletValidation.isValidPhoneNumber(target) ->
-                                message = "Enter a valid 11-digit Nigerian phone number."
-                            !isCredit && amount > balance -> message = "Insufficient demo wallet balance."
-                            else -> onComplete(amount, if (needsBank) "$target · $bank" else target, isCredit)
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = Teal)
-                ) { Text(if (isAddMoney) "Add demo funds" else "Simulate payment") }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+    Column(
+        modifier = Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        TextButton(onClick = onBack) { Text("‹  Back to Markcom Wallet", color = Teal) }
+        Text(service.name, color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text(service.description, color = Muted, fontSize = 13.sp)
+        if (!isAddMoney) {
+            OutlinedTextField(
+                value = target,
+                onValueChange = { target = it; verified = false; message = "" },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(service.targetLabel) }, singleLine = true
+            )
         }
-    )
+        if (needsBank) {
+            OutlinedTextField(
+                value = bank,
+                onValueChange = { bank = it; verified = false; message = "" },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Bank name") }, singleLine = true
+            )
+        }
+        if (!isVerify) {
+            OutlinedTextField(
+                value = amountText,
+                onValueChange = { amountText = it.filter { char -> char.isDigit() || char == '.' }; message = "" },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Amount (₦)") }, singleLine = true
+            )
+        }
+        if (isVerify && verified) {
+            Text("DEMO MATCH: Alex Demo Customer", color = Success, fontWeight = FontWeight.SemiBold)
+            Text("This is a sample result, not a bank/provider verification.", color = Muted, fontSize = 12.sp)
+        }
+        if (message.isNotBlank()) {
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF482B35))) {
+                Text(message, modifier = Modifier.padding(12.dp), color = Color(0xFFFFC5C5), fontSize = 12.sp)
+            }
+        }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface)) {
+            Text("DEMO ONLY · No real payment or bank request is sent.", modifier = Modifier.padding(14.dp),
+                color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Button(
+            onClick = {
+                if (isVerify) {
+                    when {
+                        !WalletValidation.isValidAccountNumber(target) -> message = "Enter a valid 10-digit account number."
+                        bank.isBlank() -> message = "Enter the bank name."
+                        else -> { verified = true; message = "" }
+                    }
+                } else {
+                    val amount = WalletValidation.parseAmount(amountText)
+                    when {
+                        amount == null -> message = "Enter an amount greater than zero."
+                        !isAddMoney && target.isBlank() -> message = "Enter the required recipient details."
+                        needsBank && bank.isBlank() -> message = "Enter the bank name."
+                        (service.name == "Transfer" || service.name == "Withdraw") && !WalletValidation.isValidAccountNumber(target) -> message = "Account number must contain exactly 10 digits."
+                        (service.name == "Airtime" || service.name == "Data") && !WalletValidation.isValidPhoneNumber(target) -> message = "Enter a valid 11-digit Nigerian phone number."
+                        !isCredit && amount > balance -> message = "Insufficient demo wallet balance."
+                        else -> onComplete(amount, if (needsBank) "$target · $bank" else target, isCredit)
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Teal)
+        ) {
+            Text(if (isVerify) "Verify (demo)" else if (isAddMoney) "Add demo funds" else "Simulate payment", color = Color.White)
+        }
+        OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Cancel", color = Ink) }
+    }
 }
 
 @Composable
