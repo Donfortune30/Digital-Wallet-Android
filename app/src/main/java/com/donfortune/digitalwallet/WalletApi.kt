@@ -13,7 +13,9 @@ data class AuthSession(
 
 class WalletApiException(message: String, val statusCode: Int) : IllegalStateException(message)
 
-data class PaystackCheckout(val reference: String, val authorizationUrl: String)\ndata class BankOption(val name: String, val code: String)\ndata class ResolvedBankAccount(val accountName: String, val verifiedAt: String)
+data class PaystackCheckout(val reference: String, val authorizationUrl: String)
+data class BankOption(val name: String, val code: String)
+data class ResolvedBankAccount(val accountName: String, val verifiedAt: String)
 data class ApiTransaction(
     val reference: String,
     val amountKobo: Long,
