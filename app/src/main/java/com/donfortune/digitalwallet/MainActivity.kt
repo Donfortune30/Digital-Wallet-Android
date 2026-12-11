@@ -49,13 +49,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
 
-private val Ink = Color(0xFF102A23)
-private val Teal = Color(0xFF00875A)
-private val Canvas = Color(0xFFF7FAF8)
-private val Muted = Color(0xFF5C6F66)
-private val Success = Color(0xFF006644)
-private val KoboGreenLight = Color(0xFF5BC993)
-private val KoboGreenContainer = Color(0xFFD7F2E3)
+private val Ink = Color(0xFF17191C)
+private val Teal = Color(0xFFD71920)
+private val Canvas = Color(0xFFF6F7F8)
+private val Muted = Color(0xFF687078)
+private val Success = Color(0xFF16834A)
+private val KoboGreenLight = Color(0xFFFFC9CC)
+private val KoboGreenContainer = Color(0xFFFCE8E9)
 
 private data class WalletService(
     val name: String,
@@ -156,16 +156,16 @@ private fun WalletApp() {
             primary = Teal,
             onPrimary = Color.White,
             primaryContainer = KoboGreenContainer,
-            onPrimaryContainer = Color(0xFF006644),
-            secondary = Color(0xFF006644),
+            onPrimaryContainer = Color(0xFF9E151B),
+            secondary = Color(0xFF9E151B),
             onSecondary = Color.White,
             background = Canvas,
             onBackground = Ink,
             surface = Color.White,
             onSurface = Ink,
-            surfaceVariant = Color(0xFFE9F0EC),
+            surfaceVariant = Color(0xFFF0EDEE),
             onSurfaceVariant = Muted,
-            outline = Color(0xFFC9D6CF)
+            outline = Color(0xFFD9DDE1)
         )
     ) {
         if (currentUser == null) {
@@ -353,7 +353,7 @@ private fun TransactionReceiptDialog(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
-                    color = if (isSuccess) Teal else Color(0xFF8A641D)
+                    color = if (isSuccess) Success else Color(0xFF8A641D)
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -551,7 +551,7 @@ private fun HomeScreen(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Hello, ${customerName.substringBefore(' ')} 👋", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text("Your KoboPay-style wallet", color = Muted, fontSize = 14.sp)
+            Text("Your money, made simple", color = Muted, fontSize = 14.sp)
         }
 
         Card(
