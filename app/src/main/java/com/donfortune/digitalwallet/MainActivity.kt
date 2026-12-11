@@ -885,13 +885,11 @@ private fun ServiceFormScreen(
                 modifier = Modifier.fillMaxWidth(), label = { Text("Bank name") }, singleLine = true
             )
         }
-        if (!isVerify) {
-            OutlinedTextField(
+        OutlinedTextField(
                 value = amountText,
                 onValueChange = { amountText = it.filter { char -> char.isDigit() || char == '.' }; message = "" },
                 modifier = Modifier.fillMaxWidth(), label = { Text("Amount (₦)") }, singleLine = true
             )
-        }
         if (message.isNotBlank()) {
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF482B35))) {
                 Text(message, modifier = Modifier.padding(12.dp), color = Color(0xFFFFC5C5), fontSize = 12.sp)
