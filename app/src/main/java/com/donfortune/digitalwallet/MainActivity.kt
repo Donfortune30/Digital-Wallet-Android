@@ -96,7 +96,6 @@ private val walletServices = listOf(
     WalletService("Electricity", "ϟ", "Buy meter token", "Meter number"),
     WalletService("Transfer", "↗", "Send to a bank", "10-digit account number"),
     WalletService("Withdraw", "⇩", "Withdraw funds", "10-digit account number"),
-    WalletService("Verify account", "✓", "Check account name", "10-digit account number")
 )
 
 class MainActivity : ComponentActivity() {
@@ -823,9 +822,8 @@ private fun ServiceFormScreen(
     var amountText by remember(service.name) { mutableStateOf("") }
     var verified by remember(service.name) { mutableStateOf(false) }
     var message by remember(service.name) { mutableStateOf("") }
-    val isVerify = service.name == "Verify account"
     val isAddMoney = service.name == "Add money"
-    val needsBank = service.name == "Transfer" || service.name == "Withdraw" || isVerify
+    val needsBank = service.name == "Transfer" || service.name == "Withdraw"
     val isCredit = isAddMoney
     Column(
         modifier = Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState())
@@ -857,10 +855,6 @@ private fun ServiceFormScreen(
                 modifier = Modifier.fillMaxWidth(), label = { Text("Amount (₦)") }, singleLine = true
             )
         }
-        if (isVerify && verified) {
-            Text("DEMO MATCH: Alex Demo Customer", color = Success, fontWeight = FontWeight.SemiBold)
-            Text("This is a sample result, not a bank/provider verification.", color = Muted, fontSize = 12.sp)
-        }
         if (message.isNotBlank()) {
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF482B35))) {
                 Text(message, modifier = Modifier.padding(12.dp), color = Color(0xFFFFC5C5), fontSize = 12.sp)
@@ -872,29 +866,21 @@ private fun ServiceFormScreen(
         }
         Button(
             onClick = {
-                if (isVerify) {
-                    when {
-                        !WalletValidation.isValidAccountNumber(target) -> message = "Enter a valid 10-digit account number."
-                        bank.isBlank() -> message = "Enter the bank name."
-                        else -> { verified = true; message = "" }
-                    }
-                } else {
-                    val amount = WalletValidation.parseAmount(amountText)
-                    when {
-                        amount == null -> message = "Enter an amount greater than zero."
-                        !isAddMoney && target.isBlank() -> message = "Enter the required recipient details."
-                        needsBank && bank.isBlank() -> message = "Enter the bank name."
-                        (service.name == "Transfer" || service.name == "Withdraw") && !WalletValidation.isValidAccountNumber(target) -> message = "Account number must contain exactly 10 digits."
-                        (service.name == "Airtime" || service.name == "Data") && !WalletValidation.isValidPhoneNumber(target) -> message = "Enter a valid 11-digit Nigerian phone number."
-                        !isCredit && amount > balance -> message = "Insufficient demo wallet balance."
-                        else -> onComplete(amount, if (needsBank) "$target · $bank" else target, isCredit)
-                    }
+                val amount = WalletValidation.parseAmount(amountText)
+                when {
+                    amount == null -> message = "Enter an amount greater than zero."
+                    !isAddMoney && target.isBlank() -> message = "Enter the required recipient details."
+                    needsBank && bank.isBlank() -> message = "Enter the bank name."
+                    (service.name == "Transfer" || service.name == "Withdraw") && !WalletValidation.isValidAccountNumber(target) -> message = "Account number must contain exactly 10 digits."
+                    (service.name == "Airtime" || service.name == "Data") && !WalletValidation.isValidPhoneNumber(target) -> message = "Enter a valid 11-digit Nigerian phone number."
+                    !isCredit && amount > balance -> message = "Insufficient demo wallet balance."
+                    else -> onComplete(amount, if (needsBank) "$target · $bank" else target, isCredit)
                 }
             },
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = Teal)
         ) {
-            Text(if (isVerify) "Verify (demo)" else if (isAddMoney) "Add demo funds" else "Simulate payment", color = Color.White)
+            Text(if (isAddMoney) "Add demo funds" else "Continue", color = Color.White)
         }
         OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Cancel", color = Ink) }
     }
@@ -1039,7 +1025,6 @@ private fun ProfileScreen(
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
                 ReceiptDetailRow("Account name", customerName)
                 ReceiptDetailRow("Wallet type", if (customerName == "Demo customer") "Demo wallet" else "Digital wallet")
-                ReceiptDetailRow("Environment", if (customerName == "Demo customer") "Demo mode" else "Backend connected")
             }
         }
         Text("SECURITY & SUPPORT", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -1047,8 +1032,7 @@ private fun ProfileScreen(
             shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Secure sign-in", color = Ink, fontWeight = FontWeight.SemiBold)
-                Text("Your sign-in session is protected by encrypted local session storage and server authentication.",
-                    color = Muted, fontSize = 11.sp)
+                Text("Your account sign-in is protected.", color = Muted, fontSize = 12.sp)
                 androidx.compose.material3.HorizontalDivider(color = OutlineColor)
                 Text("Wallet services", color = Ink, fontWeight = FontWeight.SemiBold)
                 Text("Transfers, withdrawals and bill services are currently simulations. Paystack deposits use test mode.",
