@@ -1051,7 +1051,7 @@ private fun ServiceFormScreen(
                     (service.name == "Airtime" || service.name == "Data") && !WalletValidation.isValidPhoneNumber(target) -> message = "Enter a valid 11-digit Nigerian phone number."
                     !isCredit && amount > balance -> message = "Insufficient demo wallet balance."
                     else -> {
-                        val safeTarget = if (needsBank) "••••\${target.takeLast(4)} · \${if (isDemoSession) bank else selectedBank!!.name}" else target
+                        val safeTarget = if (needsBank) "••••" + target.takeLast(4) + " · " + (if (isDemoSession) bank else selectedBank!!.name) else target
                         onComplete(amount, safeTarget, isCredit)
                     }
                 }
