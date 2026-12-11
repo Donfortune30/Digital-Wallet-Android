@@ -259,7 +259,7 @@ private fun WalletApp() {
                 if (selectedService == null && transactionReceipt == null) NavigationBar(containerColor = CardSurface) {
                     listOf("Home", "Wallet", "Services", "Profile").forEach { item ->
                         NavigationBarItem(
-                            selected = selectedTab == item.first,
+                            selected = selectedTab == item,
                             onClick = { selectedTab = item.first },
                             icon = {
                                 Icon(
@@ -272,7 +272,7 @@ private fun WalletApp() {
                                     contentDescription = item
                                 )
                             },
-                            label = { Text(item.first) }
+                            label = { Text(item) }
                         )
                     }
                 }
