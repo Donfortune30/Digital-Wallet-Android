@@ -109,7 +109,10 @@ private fun WalletApp() {
     val sessionStore = remember(context) { SecureSessionStore(context) }
     var selectedTab by remember { mutableStateOf("Home") }
     var selectedService by remember { mutableStateOf<WalletService?>(null) }
-    var balance by remember { mutableStateOf(125000.0) }
+    var balance by remember { mutableStateOf(0.0) }
+    var balanceRefreshing by remember { mutableStateOf(false) }
+    var balanceError by remember { mutableStateOf<String?>(null) }
+    var balanceUpdatedAt by remember { mutableStateOf<String?>(null) }
     val transactions = remember { mutableStateListOf<WalletTransaction>() }
     val serverTransactions = remember { mutableStateListOf<WalletTransaction>() }
     var historyLoading by remember { mutableStateOf(false) }
@@ -251,6 +254,25 @@ private fun WalletApp() {
                     balance = balance,
                     customerName = currentUser ?: "Customer",
                     isDemoSession = isDemoSession,
+                    isBalanceRefreshing = balanceRefreshing,
+                    balanceError = balanceError,
+                    balanceUpdatedAt = balanceUpdatedAt,
+                    onRefreshBalance = {
+                        if (!isDemoSession) authToken?.let { token ->
+                            scope.launch {
+                                balanceRefreshing = true
+                                balanceError = null
+                                try {
+                                    balance = WalletApi.getWalletBalance(token)
+                                    balanceUpdatedAt = java.text.SimpleDateFormat("hh:mm a", Locale.getDefault()).format(java.util.Date())
+                                } catch (error: Exception) {
+                                    balanceError = error.message ?: "Could not refresh your wallet balance."
+                                } finally {
+                                    balanceRefreshing = false
+                                }
+                            }
+                        }
+                    },
                     onServiceSelected = { selectedService = it }
                 )
                 "Wallet" -> ActivityScreen(
@@ -577,6 +599,10 @@ private fun HomeScreen(
     balance: Double,
     customerName: String,
     isDemoSession: Boolean,
+    isBalanceRefreshing: Boolean,
+    balanceError: String?,
+    balanceUpdatedAt: String?,
+    onRefreshBalance: () -> Unit,
     onServiceSelected: (WalletService) -> Unit
 ) {
     Column(
@@ -608,6 +634,30 @@ private fun HomeScreen(
                     fontSize = 30.sp,
                     fontWeight = FontWeight.Bold
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        when {
+                            isDemoSession -> "Demo balance · not real funds"
+                            isBalanceRefreshing -> "Refreshing balance…"
+                            balanceUpdatedAt != null -> "Last updated $balanceUpdatedAt"
+                            else -> "Live server balance"
+                        },
+                        color = Color.White.copy(alpha = 0.82f),
+                        fontSize = 11.sp
+                    )
+                    if (!isDemoSession) {
+                        TextButton(onClick = onRefreshBalance, enabled = !isBalanceRefreshing) {
+                            Text(if (isBalanceRefreshing) "Please wait" else "Refresh", color = Color.White)
+                        }
+                    }
+                }
+                if (!balanceError.isNullOrBlank()) {
+                    Text(balanceError, color = Color.White, fontSize = 11.sp)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
                         onClick = {
