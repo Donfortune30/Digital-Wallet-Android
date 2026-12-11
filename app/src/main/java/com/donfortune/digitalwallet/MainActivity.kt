@@ -2,6 +2,15 @@ package com.donfortune.digitalwallet
 
 import android.content.Intent
 import android.os.Bundle
+import android.graphics.Bitmap
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.graphics.Canvas as NativeCanvas
+import android.net.Uri
+import androidx.core.content.FileProvider
+import java.io.File
+import java.io.FileOutputStream
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -39,7 +48,11 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -259,7 +272,7 @@ private fun WalletApp() {
         Scaffold(
             containerColor = Canvas,
             bottomBar = {
-                if (selectedService == null && transactionReceipt == null) NavigationBar(containerColor = CardSurface) {
+                if (selectedService == null && transactionReceipt == null && selectedTab != "Notifications") NavigationBar(containerColor = CardSurface) {
                     listOf("Home", "Wallet", "Services", "Profile").forEach { item ->
                         NavigationBarItem(
                             selected = selectedTab == item,
@@ -340,6 +353,7 @@ private fun WalletApp() {
                     }
                 }
                 else -> when (selectedTab) {
+                    "Notifications" -> NotificationsScreen(onBack = { selectedTab = "Home" })
                     "Home" -> HomeScreen(
                         padding = padding,
                         balance = balance,
@@ -364,7 +378,8 @@ private fun WalletApp() {
                             }
                         },
                         onServiceSelected = { selectedService = it },
-                        onViewAllTransactions = { selectedTab = "Wallet" }
+                        onViewAllTransactions = { selectedTab = "Wallet" },
+                        onNotificationsClick = { selectedTab = "Notifications" }
                     )
                     "Wallet" -> ActivityScreen(
                         padding = padding,
@@ -420,18 +435,6 @@ private fun TransactionReceiptScreen(
 ) {
     val context = LocalContext.current
     val isSuccess = receipt.status == "Successful"
-    val shareText = """
-        MARKCOM WALLET ${receipt.transactionType.uppercase()} RECEIPT
-
-        Amount: ₦${formatMoney(receipt.amount)}
-        Transaction: ${receipt.transactionType}
-        Method: ${receipt.method}
-        Status: ${receipt.status}
-        Date & time: ${receipt.dateTime}
-        Reference: ${receipt.reference}
-
-        ${receipt.note}
-    """.trimIndent()
     Column(
         modifier = Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 18.dp),
@@ -464,12 +467,14 @@ private fun TransactionReceiptScreen(
         }
         Button(
             onClick = {
+                val receiptUri = createReceiptImage(context, receipt)
                 val intent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, "Markcom Wallet ${receipt.transactionType.lowercase()} receipt")
-                    putExtra(Intent.EXTRA_TEXT, shareText)
+                    type = "image/png"
+                    putExtra(Intent.EXTRA_STREAM, receiptUri)
+                    clipData = android.content.ClipData.newUri(context.contentResolver, "Markcom Wallet receipt", receiptUri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                context.startActivity(Intent.createChooser(intent, "Share receipt"))
+                context.startActivity(Intent.createChooser(intent, "Share Markcom receipt"))
             },
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = Teal)
@@ -478,7 +483,7 @@ private fun TransactionReceiptScreen(
     }
 }
 
-@Composable
+${helper}@Composable
 private fun ReceiptDetailRow(
     label: String,
     value: String,
@@ -628,7 +633,8 @@ private fun HomeScreen(
     balanceUpdatedAt: String?,
     onRefreshBalance: () -> Unit,
     onServiceSelected: (WalletService) -> Unit,
-    onViewAllTransactions: () -> Unit
+    onViewAllTransactions: () -> Unit,
+    onNotificationsClick: () -> Unit
 ) {
     var balanceVisible by remember { mutableStateOf(true) }
     val recent = transactions.take(2)
@@ -642,7 +648,9 @@ private fun HomeScreen(
                 Text("MARKCOM WALLET", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Text("Welcome, ${customerName.substringBefore(' ')}", color = Muted, fontSize = 12.sp)
             }
-            Text("◉   ♧", color = Ink, fontSize = 22.sp)
+            IconButton(onClick = onNotificationsClick) {
+                Icon(Icons.Filled.Notifications, contentDescription = "Notifications", tint = Ink, modifier = Modifier.size(25.dp))
+            }
         }
         Card(
             Modifier.fillMaxWidth(),
@@ -652,8 +660,12 @@ private fun HomeScreen(
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(if (isDemoSession) "AVAILABLE BALANCE · DEMO" else "AVAILABLE BALANCE", color = Color(0xFFCBD7E4), fontSize = 11.sp)
-                    TextButton(onClick = { balanceVisible = !balanceVisible }) {
-                        Text(if (balanceVisible) "◉" else "◎", color = Ink, fontSize = 18.sp)
+                    IconButton(onClick = { balanceVisible = !balanceVisible }) {
+                        Icon(
+                            imageVector = if (balanceVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                            contentDescription = if (balanceVisible) "Hide wallet balance" else "Show wallet balance",
+                            tint = Ink
+                        )
                     }
                 }
                 Text(if (balanceVisible) "₦${formatMoney(balance)}" else "₦ ••••••",
@@ -977,8 +989,12 @@ private fun ServiceFormScreen(
                 if (banksLoading) Text("Loading Nigerian banks…", color = Muted, fontSize = 12.sp)
                 if (bankLoadError != null) Text(bankLoadError!!, color = Color(0xFFFFB4B4), fontSize = 12.sp)
                 if (selectedBank == null && banks.isNotEmpty()) {
-                    val matches = banks.filter { it.name.contains(bankQuery.trim(), ignoreCase = true) }.take(7)
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val searchText = bankQuery.trim()
+                    val matches = if (searchText.isBlank()) emptyList() else banks
+                        .filter { it.name.contains(searchText, ignoreCase = true) }
+                        .sortedBy { it.name.lowercase(Locale.ROOT) }
+                        .take(7)
+                    if (searchText.isNotBlank()) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         matches.forEach { option ->
                             Card(
                                 onClick = {
