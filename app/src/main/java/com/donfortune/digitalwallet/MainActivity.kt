@@ -294,18 +294,21 @@ private fun WalletApp() {
                     refreshMessage = historyRefreshMessage,
                     onRefresh = { authToken?.let { token -> scope.launch { refreshServerHistory(token) } } },
                     onReceiptClick = { transaction ->
-                        if (transaction.reference != null &&
-                            (transaction.status.startsWith("Successful") || transaction.title == "Withdraw")) {
-                            transactionReceipt = if (transaction.title == "Withdraw") {
-                                TransactionReceipt("Withdrawal", transaction.amount, transaction.reference,
-                                    transaction.dateTime ?: "Date unavailable", "Bank withdrawal · Demo",
-                                    "Demo · Not processed",
-                                    "This is a demonstration receipt only. No withdrawal request was sent to a bank and no funds were transferred.")
-                            } else {
-                                TransactionReceipt("Deposit", transaction.amount, transaction.reference,
-                                    transaction.dateTime ?: "Date unavailable", "Paystack test", "Successful",
-                                    "Test-mode deposit verified by the wallet server.")
+                        transaction.reference?.let { reference ->
+                            val isDemo = transaction.status.startsWith("Demo")
+                            val displayStatus = transaction.status.substringBefore(" · ")
+                            val note = when {
+                                isDemo -> "Demonstration record only. No bank, biller or payment provider was contacted and no real funds were moved."
+                                displayStatus == "Successful" -> "The wallet server reports this Paystack test deposit as successful. This is not a live-money receipt."
+                                displayStatus == "Pending" -> "This transaction is still pending. Do not treat the funds as available until the wallet server confirms success."
+                                displayStatus == "Failed" -> "The wallet server reports that this transaction failed. No successful deposit is recorded."
+                                else -> "Transaction status is shown as returned by the wallet server. Contact support if you need help."
                             }
+                            transactionReceipt = TransactionReceipt(
+                                if (transaction.title == "Withdraw") "Withdrawal" else transaction.title,
+                                transaction.amount, reference, transaction.dateTime ?: "Date unavailable",
+                                if (isDemo) "Demo simulation" else "Paystack test", transaction.status, note
+                            )
                         }
                     }
                 )
@@ -956,8 +959,7 @@ private fun ActivityScreen(
                 }
             }
         } else visible.forEach { tx ->
-            Card(onClick = { onReceiptClick(tx) }, enabled = tx.reference != null &&
-                (tx.status.startsWith("Successful") || tx.title == "Withdraw"), modifier = Modifier.fillMaxWidth(),
+            Card(onClick = { onReceiptClick(tx) }, enabled = tx.reference != null, modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = CardSurface), shape = RoundedCornerShape(16.dp)) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
