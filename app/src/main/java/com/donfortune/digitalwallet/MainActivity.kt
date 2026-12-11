@@ -1085,22 +1085,26 @@ private fun ServiceFormScreen(
                     value = bankQuery,
                     onValueChange = { bankQuery = it; message = "" },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(if (selectedBank == null) "Search and select bank" else "Change bank") },
+                    label = { Text("Search and select bank") },
                     singleLine = true
                 )
                 if (selectedBank != null) {
-                    Card(colors = CardDefaults.cardColors(containerColor = KoboGreenContainer), modifier = Modifier.fillMaxWidth()) {
-                        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("Selected bank", color = Muted, fontSize = 11.sp)
-                                Text(selectedBank!!.name, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                            }
-                            TextButton(onClick = {
-                                selectedBank = null
-                                bankQuery = ""
-                                accountName = null
-                                verifiedForAccount = null
-                            }) { Text("Change", color = Teal) }
+                    Card(
+                        onClick = {
+                            selectedBank = null
+                            bankQuery = ""
+                            bank = ""
+                            accountName = null
+                            verifiedForAccount = null
+                            resolutionError = null
+                        },
+                        colors = CardDefaults.cardColors(containerColor = KoboGreenContainer),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("Selected bank", color = Muted, fontSize = 11.sp)
+                            Text(selectedBank!!.name, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            Text("Tap here to choose a different bank", color = Teal, fontSize = 11.sp)
                         }
                     }
                 }
@@ -1142,7 +1146,7 @@ private fun ServiceFormScreen(
                                 Text("Account name confirmed", color = Success, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                             }
                             Text(accountName!!, color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                            Text("Paystack test-environment lookup · no beneficiary saved", color = Muted, fontSize = 10.sp)
+                            Text("Monnify sandbox lookup · no beneficiary saved", color = Muted, fontSize = 10.sp)
                         }
                     }
                     resolutionError != null -> Text(resolutionError!!, color = Color(0xFFFFB4B4), fontSize = 12.sp)
@@ -1165,7 +1169,7 @@ private fun ServiceFormScreen(
             Text(
                 when {
                     needsBank && isDemoSession -> "DEMO ONLY · No bank request or account-name verification is performed in demo mode."
-                    needsBank -> "TEST LOOKUP ONLY · Account-name checks use Paystack test credentials. Transfers and withdrawals are still simulations; no money moves."
+                    needsBank -> "TEST LOOKUP ONLY · Account-name checks use Monnify sandbox. Transfers and withdrawals are still simulations; no money moves."
                     else -> "DEMO ONLY · No real payment or bank request is sent."
                 },
                 modifier = Modifier.padding(14.dp), color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold
