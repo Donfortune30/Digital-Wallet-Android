@@ -1217,10 +1217,7 @@ private fun HomeScreen(
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Services", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text("More", color = Color(0xFFFFC94A), fontSize = 12.sp)
-            }
+            Text("Services", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             walletServices.chunked(4).forEach { rowServices ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     rowServices.forEach { service ->
@@ -1255,21 +1252,6 @@ private fun HomeScreen(
                         }
                     }
                     repeat(4 - rowServices.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Rewards", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf("🪙" to "Cashback", "📣" to "Referrals").forEach { item ->
-                    Card(Modifier.weight(1f), shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = ElevatedSurface)) {
-                        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Text(item.first, fontSize = 23.sp)
-                            Text(item.second, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Coming soon", color = Muted, fontSize = 10.sp)
-                        }
-                    }
                 }
             }
         }
@@ -1410,6 +1392,10 @@ private fun ServiceFormScreen(
     var verifiedForAccount by remember(service.name, token) { mutableStateOf<String?>(null) }
     var resolvingAccount by remember(service.name, token) { mutableStateOf(false) }
     var resolutionError by remember(service.name, token) { mutableStateOf<String?>(null) }
+    var transactionPin by remember(service.name) { mutableStateOf("") }
+    var saveBeneficiary by remember(service.name) { mutableStateOf(false) }
+    var processing by remember(service.name) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(service.name, token, isDemoSession) {
         if (needsBank && !isDemoSession && !token.isNullOrBlank()) {
@@ -1556,6 +1542,23 @@ private fun ServiceFormScreen(
                 }
             }
         }
+        if (needsBank && !isDemoSession && accountName != null && verifiedForAccount == target) {
+            OutlinedTextField(
+                value = transactionPin,
+                onValueChange = { transactionPin = it.filter(Char::isDigit).take(6); message = "" },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Six-digit transaction PIN") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                visualTransformation = PasswordVisualTransformation()
+            )
+            if (service.name == "Withdraw") {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Checkbox(checked = saveBeneficiary, onCheckedChange = { saveBeneficiary = it })
+                    Text("Save beneficiary account for future transactions", color = Ink, fontSize = 12.sp)
+                }
+            }
+        }
         OutlinedTextField(
             value = amountText,
             onValueChange = { amountText = it.filter { char -> char.isDigit() || char == '.' }; message = "" },
@@ -1587,19 +1590,42 @@ private fun ServiceFormScreen(
                     needsBank && !bankIsSelected -> message = "Select a bank to continue."
                     needsBank && !WalletValidation.isValidAccountNumber(target) -> message = "Account number must contain exactly 10 digits."
                     needsBank && !accountIsVerified -> message = "Wait for the account name to be verified before continuing."
+                    needsBank && !isDemoSession && transactionPin.length != 6 -> message = "Enter your six-digit transaction PIN."
                     (service.name == "Airtime" || service.name == "Data") && !WalletValidation.isValidPhoneNumber(target) -> message = "Enter a valid 11-digit Nigerian phone number."
-                    !isCredit && amount > balance -> message = "Insufficient demo wallet balance."
+                    !isCredit && amount > balance -> message = "Insufficient wallet balance."
                     else -> {
-                        val safeTarget = if (needsBank) "••••" + target.takeLast(4) + " · " + (if (isDemoSession) bank else selectedBank!!.name) else target
-                        onComplete(amount, safeTarget, isCredit)
+                        processing = true
+                        message = ""
+                        scope.launch {
+                            try {
+                                if (needsBank && !isDemoSession) {
+                                    val sessionToken = token ?: throw IllegalStateException("Sign in again to continue.")
+                                    WalletApi.verifyTransactionPin(sessionToken, transactionPin)
+                                    if (service.name == "Withdraw" && saveBeneficiary) {
+                                        try {
+                                            WalletApi.saveBeneficiary(sessionToken, target, selectedBank!!)
+                                        } catch (failure: WalletApiException) {
+                                            if (failure.statusCode != 409) throw failure
+                                        }
+                                    }
+                                }
+                                val safeTarget = if (needsBank) "••••" + target.takeLast(4) + " · " + (if (isDemoSession) bank else selectedBank!!.name) else target
+                                onComplete(amount, safeTarget, isCredit)
+                            } catch (failure: Exception) {
+                                message = failure.message ?: "The request could not be completed."
+                            } finally {
+                                processing = false
+                            }
+                        }
                     }
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-            enabled = !resolvingAccount && (isDemoSession || !needsBank || accountName != null),
+            enabled = !resolvingAccount && !processing &&
+                (isDemoSession || !needsBank || (accountName != null && verifiedForAccount == target)),
             colors = ButtonDefaults.buttonColors(containerColor = Teal)
         ) {
-            Text(if (isAddMoney) "Add demo funds" else "Continue", color = Color.White)
+            Text(if (processing) "Please wait…" else if (isAddMoney) "Add demo funds" else "Continue", color = Color.White)
         }
         OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Cancel", color = Ink) }
     }
