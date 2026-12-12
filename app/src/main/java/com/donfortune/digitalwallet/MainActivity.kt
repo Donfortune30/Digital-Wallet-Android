@@ -1880,7 +1880,7 @@ private fun ProfileScreen(
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Wallet account", color = Ink, fontWeight = FontWeight.SemiBold)
-                    Text(if (accountStatusLoaded) "Tier $accountTier" else "Status unavailable", color = Color(0xFFFFC94A), fontWeight = FontWeight.Bold)
+                    Text(if (accountStatus == "demo") "Demo account" else if (accountStatusLoaded) "Tier $accountTier" else "Status unavailable", color = Color(0xFFFFC94A), fontWeight = FontWeight.Bold)
                 }
                 Text(if (accountStatusLoaded) accountStatus.replaceFirstChar { it.uppercase() } else "Account status could not be confirmed", color = if (accountStatusLoaded && accountStatus == "active") Success else Muted, fontSize = 12.sp)
                 Button(onClick = onOpenAccountUpgrade, enabled = kycEnabled && accountStatusLoaded, modifier = Modifier.fillMaxWidth(),
