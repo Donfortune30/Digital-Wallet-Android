@@ -211,7 +211,7 @@ private fun WalletApp() {
     var profilePhotoMessage by remember { mutableStateOf<String?>(null) }
     var profileEmail by remember { mutableStateOf("") }
     var profilePhone by remember { mutableStateOf("") }
-    var profileAddress by remember { mutableStateOf("")
+    var profileAddress by remember { mutableStateOf("") }
     var authToken by remember { mutableStateOf<String?>(null) }
     var isDemoSession by remember { mutableStateOf(false) }
     var transactionReceipt by remember { mutableStateOf<TransactionReceipt?>(null) }
