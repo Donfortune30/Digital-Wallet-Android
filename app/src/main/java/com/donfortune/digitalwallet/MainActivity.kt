@@ -910,12 +910,14 @@ private fun TransactionReceiptScreen(
                 Text(receipt.transactionType, color = Muted, fontSize = 13.sp)
             }
         }
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface)) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                ReceiptDetailRow("Status", receipt.status, if (isSuccess) Success else Color(0xFFFFB347))
-                ReceiptDetailRow("Payment method", receipt.method)
-                ReceiptDetailRow("Date & time", receipt.dateTime)
-                ReceiptDetailRow("Reference", receipt.reference)
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+            shape = RoundedCornerShape(14.dp)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                ReceiptTableRow("STATUS", receipt.status, if (isSuccess) Success else Color(0xFFFFB347))
+                ReceiptTableRow("TRANSACTION TYPE", receipt.transactionType)
+                ReceiptTableRow("PAYMENT METHOD", receipt.method)
+                ReceiptTableRow("DATE & TIME", receipt.dateTime)
+                ReceiptTableRow("REFERENCE", receipt.reference)
             }
         }
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface)) {
@@ -979,17 +981,39 @@ private fun createReceiptImage(context: android.content.Context, receipt: Transa
     drawText("STATUS  ·  ${receipt.status.uppercase(Locale.ROOT)}", 100f, 635f, 26f, statusColor, true)
     val divider = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(48, 68, 93); strokeWidth = 2f }
     canvas.drawLine(100f, 700f, 980f, 700f, divider)
-    val rows = listOf("TRANSACTION TYPE" to receipt.transactionType, "PAYMENT METHOD" to receipt.method, "DATE & TIME" to receipt.dateTime, "REFERENCE" to receipt.reference)
-    var y = 765f
-    rows.forEach { (label, value) -> drawText(label, 100f, y, 21f, muted, true); y += 42f; y = drawWrapped(value, 100f, y, 880f, 28f, white) + 25f }
-    canvas.drawLine(100f, y, 980f, y, divider)
-    y += 58f
+    val rows = listOf(
+        "STATUS" to receipt.status,
+        "TRANSACTION TYPE" to receipt.transactionType,
+        "PAYMENT METHOD" to receipt.method,
+        "DATE & TIME" to receipt.dateTime,
+        "REFERENCE" to receipt.reference
+    )
+    var y = 750f
+    rows.forEachIndexed { index, (label, value) ->
+        val rowTop = y - 30f
+        val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = muted; textSize = 22f; typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        }
+        val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (label == "STATUS") statusColor else white
+            textSize = 25f; typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        }
+        canvas.drawRoundRect(RectF(88f, rowTop, 992f, rowTop + 106f), 12f, 12f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (index % 2 == 0) card else navy })
+        canvas.drawText(label, 112f, y + 8f, labelPaint)
+        val valueLines = value.split(Regex("(?<=.{34})"))
+        var valueY = y + 8f
+        valueLines.take(2).forEach { line -> canvas.drawText(line, 520f, valueY, valuePaint); valueY += 31f }
+        y += 112f
+    }
+    canvas.drawLine(100f, y - 8f, 980f, y - 8f, divider)
+    y += 35f
     drawText("IMPORTANT NOTE", 100f, y, 21f, muted, true)
     drawWrapped(receipt.note, 100f, y + 48f, 880f, 24f, white)
     drawText("Thank you for using MarkPay", 100f, 1360f, 25f, orange, true)
     drawText("Keep this receipt for your records.", 100f, 1400f, 19f, muted)
     val directory = File(context.cacheDir, "receipts").apply { mkdirs() }
-    val file = File(directory, "markcom-receipt-${System.currentTimeMillis()}.png")
+    val file = File(directory, "markpay-receipt-${System.currentTimeMillis()}.png")
     FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     bitmap.recycle()
     return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
@@ -1011,6 +1035,15 @@ private fun NotificationsScreen(onBack: () -> Unit) {
         }
     }
 }
+@Composable
+private fun ReceiptTableRow(label: String, value: String, valueColor: Color = Ink) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.Top) {
+        Text(label, Modifier.weight(0.38f), color = Muted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+        Text(value, Modifier.weight(0.62f), color = valueColor, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+    }
+    Divider(color = Color(0xFF263B52), thickness = 0.7.dp)
+}
+
 @Composable
 private fun ReceiptDetailRow(
     label: String,
@@ -1752,24 +1785,35 @@ private fun ActivityScreen(
                     Text(if (transactions.isEmpty()) { if (isDemoSession) "Demo activity will appear here and is not processed." else "Verified Paystack deposits and their current statuses will appear here." } else "Try another search term or filter.", color = Muted, fontSize = 12.sp)
                 }
             }
-        } else visible.forEach { tx ->
-            Card(onClick = { onReceiptClick(tx) }, enabled = tx.reference != null, modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = ElevatedSurface), shape = RoundedCornerShape(16.dp)) {
-                Row(Modifier.fillMaxWidth().padding(15.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(11.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Surface(Modifier.size(38.dp), shape = RoundedCornerShape(19.dp), color = KoboGreenContainer) {
-                            androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
-                                Text(if (tx.isCredit) "↓" else "↑", color = Color(0xFFFFC94A), fontSize = 18.sp)
+        } else {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                Row(Modifier.fillMaxWidth().background(CardSurface).padding(horizontal = 9.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("DATE", Modifier.weight(0.22f), color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text("TRANSACTION", Modifier.weight(0.34f), color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text("AMOUNT", Modifier.weight(0.23f), color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text("STATUS", Modifier.weight(0.21f), color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                }
+                visible.forEach { tx ->
+                    Card(onClick = { onReceiptClick(tx) }, enabled = tx.reference != null, modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = ElevatedSurface), shape = RoundedCornerShape(0.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(tx.dateTime?.substringBefore(",") ?: "—", Modifier.weight(0.22f),
+                                color = Muted, fontSize = 9.sp, maxLines = 2)
+                            Column(Modifier.weight(0.34f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(tx.title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, maxLines = 2)
+                                Text(tx.detail, color = Muted, fontSize = 8.sp, maxLines = 2)
                             }
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(tx.title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            Text(tx.detail, color = Muted, fontSize = 10.sp, maxLines = 1)
-                            Text(tx.status, color = if (tx.status.startsWith("Successful")) Success else Muted, fontSize = 10.sp)
+                            Text((if (tx.isCredit) "+" else "−") + "₦" + formatMoney(tx.amount),
+                                Modifier.weight(0.23f), color = if (tx.isCredit) Success else Ink,
+                                fontWeight = FontWeight.Bold, fontSize = 9.sp, maxLines = 2)
+                            Text(tx.status, Modifier.weight(0.21f),
+                                color = if (tx.status.startsWith("Successful")) Success else if (tx.status.startsWith("Failed")) Color(0xFFFFB4B4) else Muted,
+                                fontSize = 8.sp, maxLines = 3)
                         }
                     }
-                    Text((if (tx.isCredit) "+" else "−") + "₦" + formatMoney(tx.amount),
-                        color = if (tx.isCredit) Success else Ink, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Divider(color = Color(0xFF263B52), thickness = 1.dp)
                 }
             }
         }
