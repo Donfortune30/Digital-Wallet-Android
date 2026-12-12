@@ -2136,7 +2136,7 @@ private fun KycScreen(token: String, accountTier: Int, initialDocumentType: Stri
         try {
             submissions = WalletApi.getKycSubmissions(token)
         } catch (error: Exception) {
-            errorMessage = error.message ?: "Your identity verification status could not be loaded."
+            errorMessage = error.message ?: "Your account verification status could not be loaded."
         } finally {
             loading = false
         }
@@ -2149,7 +2149,7 @@ private fun KycScreen(token: String, accountTier: Int, initialDocumentType: Stri
             try {
                 val mime = context.contentResolver.getType(uri)?.lowercase(Locale.ROOT)
                 if (mime == null || mime !in setOf("application/pdf", "image/jpeg", "image/png", "image/webp")) {
-                    errorMessage = "Choose a PDF, JPEG, PNG or WebP identity document."
+                    errorMessage = "Choose a PDF, JPEG, PNG or WebP verification document."
                     selectedDocument = null
                     selectedMime = null
                 } else {
@@ -2214,7 +2214,7 @@ private fun KycScreen(token: String, accountTier: Int, initialDocumentType: Stri
             shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("Your documents are encrypted before secure storage.", color = Ink, fontWeight = FontWeight.SemiBold)
-                Text("Accepted formats: PDF, JPEG, PNG and WebP. Maximum size: 5 MB. Only submit a document belonging to you. A submission is not an approval or a verified badge.",
+                Text("Accepted formats: PDF, JPEG, PNG and WebP. Maximum size: 5 MB. Submit your own document. Approval is manual.",
                     color = Muted, fontSize = 11.sp)
             }
         }
@@ -2272,7 +2272,7 @@ private fun KycScreen(token: String, accountTier: Int, initialDocumentType: Stri
                 shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("Under review", color = Color(0xFFFFD18A), fontWeight = FontWeight.Bold)
-                    Text("Your latest document is awaiting an administrator's decision. You cannot submit another document while this review is pending.",
+                    Text("Your document is awaiting review. You cannot submit another document while this review is pending.",
                         color = Muted, fontSize = 12.sp)
                 }
             }
@@ -2305,7 +2305,7 @@ private fun KycScreen(token: String, accountTier: Int, initialDocumentType: Stri
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
                 shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(documentTypes.firstOrNull { it.first == submission.documentType }?.second ?: "Identity document",
+                    Text(documentTypes.firstOrNull { it.first == submission.documentType }?.second ?: "Verification document",
                         color = Ink, fontWeight = FontWeight.SemiBold)
                     Text("Status: ${submission.status.replaceFirstChar { it.uppercase() }}",
                         color = when (submission.status) {
@@ -2325,7 +2325,7 @@ private fun KycScreen(token: String, accountTier: Int, initialDocumentType: Stri
                 }
             }
         }
-        Text("Your identity status changes only after an authorized administrator reviews your document.",
+        Text("Your account tier changes only after an authorized administrator approves your documents.",
             color = Muted, fontSize = 11.sp)
     }
 }
