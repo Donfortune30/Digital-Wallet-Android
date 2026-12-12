@@ -11,6 +11,8 @@ data class AuthSession(
     val fullName: String
 )
 
+data class CustomerProfile(val fullName: String, val email: String, val phone: String, val address: String)
+
 class WalletApiException(message: String, val statusCode: Int) : IllegalStateException(message)
 
 data class PaystackCheckout(val reference: String, val authorizationUrl: String)
@@ -54,6 +56,29 @@ object WalletApi {
                 .put("identifier", identifier.trim())
                 .put("password", password)
         ).toSession()
+
+    suspend fun getCustomerProfile(token: String): CustomerProfile {
+        val profile = request(path = "/v1/me/profile", token = token).optJSONObject("profile")
+            ?: throw IllegalStateException("Your profile could not be loaded.")
+        return CustomerProfile(profile.optString("full_name"), profile.optString("email"),
+            profile.optString("phone"), profile.optString("address").takeUnless { it == "null" }.orEmpty())
+    }
+
+    suspend fun updateCustomerProfile(token: String, fullName: String, address: String): CustomerProfile {
+        val profile = request(path = "/v1/me/profile", method = "PATCH",
+            body = JSONObject().put("fullName", fullName.trim()).put("address", address.trim()), token = token)
+            .optJSONObject("profile") ?: throw IllegalStateException("The server did not confirm your profile update.")
+        return CustomerProfile(profile.optString("full_name"), profile.optString("email"),
+            profile.optString("phone"), profile.optString("address").takeUnless { it == "null" }.orEmpty())
+    }
+
+    suspend fun changePassword(token: String, currentPassword: String, newPassword: String) {
+        val response = request(path = "/v1/me/password", method = "POST",
+            body = JSONObject().put("currentPassword", currentPassword).put("newPassword", newPassword), token = token)
+        if (!response.optBoolean("success") || !response.optBoolean("sessionsRevoked")) {
+            throw IllegalStateException("The server did not confirm that your password was changed securely.")
+        }
+    }
 
     suspend fun getWalletBalance(token: String): Double {
         val response = request(path = "/v1/wallet", token = token)
