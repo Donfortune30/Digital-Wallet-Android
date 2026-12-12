@@ -892,11 +892,11 @@ private fun TransactionPinScreen(token: String, onBack: () -> Unit) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     visualTransformation = PasswordVisualTransformation())
             }
-            OutlinedTextField(value = newPin, onValueChange = { newPin = it.filter(Char::isDigit).take(6); error = null },
+            OutlinedTextField(value = newPin, onValueChange = { newPin = it.filter(Char::isDigit).take(4); error = null },
                 modifier = Modifier.fillMaxWidth(), label = { Text(if (isSet) "New transaction PIN" else "Create four-digit PIN") },
                 singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 visualTransformation = PasswordVisualTransformation())
-            OutlinedTextField(value = confirmPin, onValueChange = { confirmPin = it.filter(Char::isDigit).take(6); error = null },
+            OutlinedTextField(value = confirmPin, onValueChange = { confirmPin = it.filter(Char::isDigit).take(4); error = null },
                 modifier = Modifier.fillMaxWidth(), label = { Text("Confirm new PIN") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 visualTransformation = PasswordVisualTransformation())
@@ -1849,7 +1849,7 @@ private fun ServiceFormScreen(
         if (needsBank && !isDemoSession && accountName != null && verifiedForAccount == target) {
             OutlinedTextField(
                 value = transactionPin,
-                onValueChange = { transactionPin = it.filter(Char::isDigit).take(6); message = "" },
+                onValueChange = { transactionPin = it.filter(Char::isDigit).take(4); message = "" },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Six-digit transaction PIN") },
                 singleLine = true,
