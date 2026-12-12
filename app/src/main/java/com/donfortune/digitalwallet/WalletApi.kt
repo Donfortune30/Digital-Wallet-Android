@@ -1,5 +1,6 @@
 package com.donfortune.digitalwallet
 
+import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -9,6 +10,11 @@ import java.net.URL
 data class AuthSession(
     val token: String,
     val fullName: String
+)
+
+data class DeviceSession(
+    val id: String, val deviceName: String, val createdAt: String,
+    val lastActiveAt: String, val expiresAt: String, val isCurrent: Boolean
 )
 
 data class CustomerProfile(val fullName: String, val email: String, val phone: String, val address: String,
@@ -48,6 +54,7 @@ object WalletApi {
                 .put("email", email)
                 .put("phone", phone)
                 .put("password", password)
+                .put("deviceName", currentDeviceName())
         ).toSession()
 
     suspend fun login(identifier: String, password: String): AuthSession =
@@ -57,7 +64,45 @@ object WalletApi {
             body = JSONObject()
                 .put("identifier", identifier.trim())
                 .put("password", password)
+                .put("deviceName", currentDeviceName())
         ).toSession()
+
+    private fun currentDeviceName(): String {
+        val manufacturer = Build.MANUFACTURER.trim().replaceFirstChar { it.uppercase() }
+        val model = Build.MODEL.trim()
+        return listOf(manufacturer, model).filter { it.isNotBlank() }.distinct().joinToString(" ").take(120)
+            .ifBlank { "Android device" }
+    }
+
+    suspend fun getDeviceSessions(token: String): List<DeviceSession> {
+        val response = request(path = "/v1/me/sessions", token = token)
+        val items = response.optJSONArray("sessions")
+            ?: throw IllegalStateException("Your signed-in devices could not be loaded.")
+        return buildList {
+            for (index in 0 until items.length()) {
+                val item = items.optJSONObject(index) ?: continue
+                val id = item.optString("id")
+                if (id.isNotBlank()) add(DeviceSession(
+                    id, item.optString("deviceName", "Android device"),
+                    item.optString("createdAt"), item.optString("lastActiveAt"),
+                    item.optString("expiresAt"), item.optBoolean("isCurrent")
+                ))
+            }
+        }
+    }
+
+    suspend fun revokeDeviceSession(token: String, sessionId: String) {
+        val response = request(path = "/v1/me/sessions/$sessionId", method = "DELETE", token = token)
+        if (!response.optBoolean("success") || !response.optBoolean("revoked")) {
+            throw IllegalStateException("The device session was not revoked.")
+        }
+    }
+
+    suspend fun revokeOtherDeviceSessions(token: String): Int {
+        val response = request(path = "/v1/me/sessions/revoke-others", method = "POST", token = token)
+        if (!response.optBoolean("success")) throw IllegalStateException("Other device sessions could not be signed out.")
+        return response.optInt("revokedCount", 0)
+    }
 
     suspend fun getCustomerProfile(token: String): CustomerProfile {
         val profile = request(path = "/v1/me/profile", token = token).optJSONObject("profile")
