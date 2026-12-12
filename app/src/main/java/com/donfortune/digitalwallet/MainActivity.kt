@@ -1312,11 +1312,10 @@ private fun PaymentServicesScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text("Services", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("Everyday wallet services in one place", color = Muted, fontSize = 13.sp)
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF062543)),
             shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("PAYMENTS & TRANSFERS", color = Color(0xFFFFC94A), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("WALLET SERVICES", color = Color(0xFFFFC94A), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Text("Choose a service to continue", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 Text("Some services are currently demonstrations and do not move real money.", color = Color(0xFFB8C7D7), fontSize = 11.sp)
             }
@@ -1326,11 +1325,6 @@ private fun PaymentServicesScreen(
                 rowServices.forEach { service -> ServiceTile(service, Modifier.weight(1f)) { onServiceSelected(service) } }
                 repeat(4 - rowServices.size) { Spacer(Modifier.weight(1f)) }
             }
-        }
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
-            shape = RoundedCornerShape(16.dp)) {
-            Text("More services, including savings, bill payments and rewards, will be enabled as secure provider integrations become available.",
-                Modifier.padding(14.dp), color = Muted, fontSize = 11.sp)
         }
     }
 }
@@ -1358,12 +1352,26 @@ private fun ServiceTile(
                 color = KoboGreenContainer
             ) {
                 androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
-                    Text(service.symbol, color = Teal, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Icon(
+                        imageVector = when (service.name) {
+                            "Airtime" -> Icons.Filled.PhoneAndroid
+                            "Data" -> Icons.Filled.Wifi
+                            "E-pin" -> Icons.Filled.ConfirmationNumber
+                            "TV" -> Icons.Filled.Tv
+                            "Electricity" -> Icons.Filled.Bolt
+                            "Transfer" -> Icons.Filled.SwapHoriz
+                            "Withdraw" -> Icons.Filled.AccountBalance
+                            else -> Icons.Filled.VerifiedUser
+                        },
+                        contentDescription = service.name,
+                        tint = Teal,
+                        modifier = Modifier.size(21.dp)
+                    )
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(service.name, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Text(service.description, color = Muted, fontSize = 10.sp)
+                Text(service.description, color = Muted, fontSize = 12.sp)
             }
         }
     }
@@ -1447,7 +1455,6 @@ private fun ServiceFormScreen(
     ) {
         TextButton(onClick = onBack) { Text("‹  Back to MarkPay", color = Teal) }
         Text(service.name, color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text(service.description, color = Muted, fontSize = 13.sp)
         if (!isAddMoney) {
             OutlinedTextField(
                 value = target,
