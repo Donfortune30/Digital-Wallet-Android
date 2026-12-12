@@ -13,7 +13,7 @@ object WalletValidation {
         value.matches(Regex("0[789][01]\\d{8}"))
 
     fun isValidTransactionPin(value: String): Boolean =
-        value.matches(Regex("\\d{6}"))
+        value.matches(Regex("\\d{4}"))
 
     fun isValidCustomerPassword(value: String): Boolean =
         value.length in 10..72 && value.toByteArray(Charsets.UTF_8).size <= 72 &&
