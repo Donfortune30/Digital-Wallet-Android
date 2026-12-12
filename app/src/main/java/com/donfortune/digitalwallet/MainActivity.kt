@@ -906,7 +906,7 @@ private fun TransactionPinScreen(token: String, onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(), label = { Text("Confirm new PIN") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 visualTransformation = PasswordVisualTransformation())
-            if (isSet && !status!!.isLocked) {
+            if (isSet && status!!.pinDigits != 6 && !status!!.isLocked) {
                 TextButton(onClick = { resetWithPassword = !resetWithPassword; error = null; currentPassword = ""; currentPin = "" }) {
                     Text(if (resetWithPassword) "Use current PIN" else "Forgot PIN? Reset with account password", color = Teal)
                 }
