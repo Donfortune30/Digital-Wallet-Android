@@ -115,7 +115,7 @@ private val LightMarkPayPalette = MarkPayPalette(
     Color(0xFF16865B), Color(0xFFFFA52F), Color(0xFFFFE8CC),
     Color(0xFFFFFFFF), Color(0xFFEAF0F7), Color(0xFFCCD6E2)
 )
-private var activeMarkPayPalette by mutableStateOf(DarkMarkPayPalette)
+private var activeMarkPayPalette = DarkMarkPayPalette
 private val Ink get() = activeMarkPayPalette.ink
 private val Teal get() = activeMarkPayPalette.accent
 private val Canvas get() = activeMarkPayPalette.canvas
@@ -754,7 +754,7 @@ private fun AccountUpgradeScreen(
         verticalArrangement = Arrangement.spacedBy(13.dp)) {
         TextButton(onClick = onBack) { Text("‹  Back to profile", color = Teal) }
         Text("Wallet account upgrade", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF062543)),
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
             shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("CURRENT ACCOUNT", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -1450,7 +1450,7 @@ private fun HomeScreen(
         ) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (isDemoSession) "AVAILABLE BALANCE · DEMO" else "AVAILABLE BALANCE", color = Color(0xFFCBD7E4), fontSize = 11.sp)
+                    Text(if (isDemoSession) "AVAILABLE BALANCE · DEMO" else "AVAILABLE BALANCE", color = Muted, fontSize = 11.sp)
                     IconButton(onClick = { balanceVisible = !balanceVisible }) {
                         Icon(
                             imageVector = if (balanceVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
@@ -1472,7 +1472,7 @@ private fun HomeScreen(
                         balanceUpdatedAt != null -> "Last updated $balanceUpdatedAt"
                         else -> "Wallet balance"
                     },
-                    color = Color(0xFFB8C7D7), fontSize = 11.sp
+                    color = Muted, fontSize = 11.sp
                 )
                 if (!balanceError.isNullOrBlank()) Text(balanceError, color = Color(0xFFFFB4B4), fontSize = 11.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1585,7 +1585,7 @@ private fun PaymentServicesScreen(
             .padding(horizontal = 16.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text("Services", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("Services", color = Ink, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF062543)),
             shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -1644,8 +1644,8 @@ private fun ServiceTile(
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(service.name, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Text(service.description, color = Muted, fontSize = 12.sp)
+                Text(service.name, color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(service.description, color = Muted, fontWeight = FontWeight.Medium, fontSize = 12.sp)
             }
         }
     }
@@ -1943,7 +1943,7 @@ private fun ActivityScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Transaction history", color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text("Transaction history", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
                 Text(if (isDemoSession) "Demo activity on this device" else "Your wallet activity", color = Muted, fontSize = 12.sp)
             }
             if (!isDemoSession) TextButton(onClick = onRefresh, enabled = !isLoading) {
@@ -1955,7 +1955,7 @@ private fun ActivityScreen(
                 Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
                     shape = RoundedCornerShape(15.dp)) {
                     Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(item.first, color = Muted, fontSize = 10.sp)
+                        Text(item.first, color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         Text("₦${formatMoney(item.second)}", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
                 }
