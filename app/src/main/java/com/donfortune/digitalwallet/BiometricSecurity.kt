@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -77,7 +78,7 @@ fun authenticateForMarkPay(activity: FragmentActivity, onResult: (Boolean) -> Un
 }
 
 @Composable
-fun BiometricLockScreen(onUnlock: () -> Unit) {
+fun BiometricLockScreen(onUnlock: () -> Unit, onUsePassword: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().background(Color(0xFF071426)).padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -92,6 +93,10 @@ fun BiometricLockScreen(onUnlock: () -> Unit) {
         Button(onClick = onUnlock, modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF8A00))) {
             Text("Unlock MARKPAY", color = Color(0xFF071426))
+        }
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(onClick = onUsePassword, modifier = Modifier.fillMaxWidth()) {
+            Text("Sign out and use password", color = Color(0xFFF4F6FA))
         }
     }
 }
