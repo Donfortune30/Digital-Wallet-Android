@@ -705,6 +705,7 @@ private fun TransactionPinScreen(token: String, onBack: () -> Unit) {
 
     suspend fun refreshStatus() {
         loading = true
+        error = null
         try {
             status = WalletApi.getTransactionPinStatus(token)
         } catch (failure: Exception) {
@@ -725,7 +726,7 @@ private fun TransactionPinScreen(token: String, onBack: () -> Unit) {
                 Text("Try again", color = Teal)
             }
         } else {
-            val isSet = status.isSet
+            val isSet = status!!.isSet
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
                 shape = RoundedCornerShape(15.dp)) {
                 Row(Modifier.fillMaxWidth().padding(15.dp), horizontalArrangement = Arrangement.SpaceBetween,
@@ -757,7 +758,7 @@ private fun TransactionPinScreen(token: String, onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(), label = { Text("Confirm new PIN") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 visualTransformation = PasswordVisualTransformation())
-            if (isSet && !status.isLocked) {
+            if (isSet && !status!!.isLocked) {
                 TextButton(onClick = { resetWithPassword = !resetWithPassword; error = null; currentPassword = ""; currentPin = "" }) {
                     Text(if (resetWithPassword) "Use current PIN" else "Forgot PIN? Reset with account password", color = Teal)
                 }
