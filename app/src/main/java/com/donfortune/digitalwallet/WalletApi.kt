@@ -35,6 +35,11 @@ data class KycSubmission(
     val reviewedAt: String?,
     val reviewNote: String?
 )
+data class CustomerNotification(
+    val id: String, val category: String, val title: String, val message: String,
+    val reference: String?, val createdAt: String, val readAt: String?
+)
+
 data class ApiTransaction(
     val reference: String,
     val amountKobo: Long,
@@ -330,6 +335,39 @@ object WalletApi {
         } finally {
             connection.disconnect()
         }
+    }
+
+    suspend fun getNotifications(token: String): Pair<List<CustomerNotification>, Int> {
+        val response = request(path = "/v1/me/notifications?limit=100", token = token)
+        val items = response.optJSONArray("notifications")
+            ?: throw IllegalStateException("Your notifications are unavailable.")
+        val notifications = buildList {
+            for (index in 0 until items.length()) {
+                val item = items.optJSONObject(index) ?: continue
+                val id = item.optString("id")
+                if (id.isNotBlank()) add(CustomerNotification(
+                    id = id,
+                    category = item.optString("category", "account"),
+                    title = item.optString("title", "Account update"),
+                    message = item.optString("message"),
+                    reference = item.optString("reference").takeUnless { it.isBlank() || it == "null" },
+                    createdAt = item.optString("created_at"),
+                    readAt = item.optString("read_at").takeUnless { it.isBlank() || it == "null" }
+                ))
+            }
+        }
+        return notifications to response.optInt("unreadCount", 0).coerceAtLeast(0)
+    }
+
+    suspend fun markNotificationRead(token: String, notificationId: String) {
+        val response = request(path = "/v1/me/notifications/$notificationId/read", method = "PATCH", token = token)
+        if (!response.optBoolean("success")) throw IllegalStateException("The notification could not be marked as read.")
+    }
+
+    suspend fun markAllNotificationsRead(token: String): Int {
+        val response = request(path = "/v1/me/notifications/read-all", method = "PATCH", token = token)
+        if (!response.optBoolean("success")) throw IllegalStateException("Notifications could not be marked as read.")
+        return response.optInt("updatedCount", 0).coerceAtLeast(0)
     }
 
     suspend fun getKycSubmissions(token: String): List<KycSubmission> {

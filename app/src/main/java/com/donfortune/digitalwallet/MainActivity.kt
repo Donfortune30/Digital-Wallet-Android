@@ -220,6 +220,7 @@ private fun WalletApp() {
     var latestKycStatus by remember { mutableStateOf("not_submitted") }
     var kycInitialType by remember { mutableStateOf("national_id") }
     var authToken by remember { mutableStateOf<String?>(null) }
+    var unreadNotificationCount by remember { mutableStateOf(0) }
     var isDemoSession by remember { mutableStateOf(false) }
     var biometricEnabled by remember { mutableStateOf(BiometricSecurityStore.isEnabled(context)) }
     var biometricLocked by remember { mutableStateOf(false) }
@@ -293,6 +294,22 @@ private fun WalletApp() {
         }
         isRestoringSession = false
         initialRestoreComplete = true
+    }
+
+    LaunchedEffect(authToken, isDemoSession, selectedTab) {
+        val token = authToken
+        if (token == null || isDemoSession) {
+            unreadNotificationCount = 0
+        } else if (selectedTab == "Home") {
+            while (true) {
+                runCatching { WalletApi.getNotifications(token).second }
+                    .onSuccess { unreadNotificationCount = it }
+                delay(30_000)
+            }
+        } else {
+            runCatching { WalletApi.getNotifications(token).second }
+                .onSuccess { unreadNotificationCount = it }
+        }
     }
 
     LaunchedEffect(authToken, isDemoSession) {
@@ -507,7 +524,7 @@ private fun WalletApp() {
                 else -> when (selectedTab) {
                     "DeviceSessions" -> DeviceSessionsScreen(token = authToken!!, onBack = { selectedTab = "Profile" })
                     "HelpCenter" -> HelpCenterScreen(onBack = { selectedTab = "Profile" })
-                    "Notifications" -> NotificationsScreen(onBack = { selectedTab = "Home" })
+                    "Notifications" -> NotificationsScreen(token = authToken, onBack = { selectedTab = "Home" }, onUnreadCountChanged = { unreadNotificationCount = it })
                     "AccountUpgrade" -> AccountUpgradeScreen(
                         accountTier = accountTier, accountStatus = accountStatus, accountStatusLoaded = accountStatusLoaded, latestKycStatus = latestKycStatus,
                         onBack = { selectedTab = "Profile" },
@@ -546,6 +563,7 @@ private fun WalletApp() {
                         isBalanceRefreshing = balanceRefreshing,
                         balanceError = balanceError,
                         balanceUpdatedAt = balanceUpdatedAt,
+                        unreadNotificationCount = unreadNotificationCount,
                         onRefreshBalance = {
                             if (!isDemoSession) authToken?.let { token ->
                                 scope.launch {
@@ -1070,17 +1088,114 @@ private fun createReceiptImage(context: android.content.Context, receipt: Transa
 }
 
 @Composable
-private fun NotificationsScreen(onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Canvas).padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            TextButton(onClick = onBack) { Text("‹  Back", color = Teal) }
-            Text("Notifications", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+private fun NotificationsScreen(
+    token: String?,
+    onBack: () -> Unit,
+    onUnreadCountChanged: (Int) -> Unit
+) {
+    var notifications by remember { mutableStateOf<List<CustomerNotification>>(emptyList()) }
+    var unreadCount by remember { mutableStateOf(0) }
+    var loading by remember { mutableStateOf(true) }
+    var updating by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    fun refresh() {
+        val currentToken = token ?: return
+        scope.launch {
+            loading = true
+            error = null
+            try {
+                val result = WalletApi.getNotifications(currentToken)
+                notifications = result.first
+                unreadCount = result.second
+                onUnreadCountChanged(unreadCount)
+            } catch (failure: Exception) {
+                error = failure.message ?: "Notifications could not be loaded."
+            } finally { loading = false }
         }
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface), shape = RoundedCornerShape(18.dp)) {
-            Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Filled.Notifications, contentDescription = null, tint = Teal, modifier = Modifier.size(34.dp))
-                Text("You're all caught up", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                Text("New wallet and account updates will appear here when notifications are enabled.", color = Muted, fontSize = 13.sp)
+    }
+    LaunchedEffect(token) { if (token == null) loading = false else refresh() }
+
+    Column(Modifier.fillMaxSize().background(Canvas).padding(horizontal = 18.dp, vertical = 16.dp)
+        .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onBack) { Text("‹  Back", color = Teal) }
+                Text("Notifications", color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            }
+            TextButton(onClick = { refresh() }, enabled = !loading && token != null) {
+                Text("Refresh", color = Teal)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(if (unreadCount == 1) "1 unread notification" else "$unreadCount unread notifications",
+                color = Muted, fontSize = 12.sp)
+            if (unreadCount > 0 && token != null) {
+                TextButton(enabled = !updating, onClick = {
+                    scope.launch {
+                        updating = true
+                        try {
+                            WalletApi.markAllNotificationsRead(token)
+                            notifications = notifications.map { it.copy(readAt = it.readAt ?: "read") }
+                            unreadCount = 0
+                            onUnreadCountChanged(0)
+                        } catch (failure: Exception) {
+                            error = failure.message ?: "Could not update notifications."
+                        } finally { updating = false }
+                    }
+                }) { Text(if (updating) "Updating…" else "Mark all as read", color = Teal, fontSize = 12.sp) }
+            }
+        }
+        if (error != null) Text(error!!, color = Color(0xFFFFB4B4), fontSize = 12.sp)
+        if (loading && notifications.isEmpty()) {
+            Text("Loading notifications…", color = Muted, fontSize = 13.sp)
+        } else if (notifications.isEmpty()) {
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+                shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Icon(Icons.Filled.Notifications, contentDescription = null, tint = Teal, modifier = Modifier.size(34.dp))
+                    Text("You're all caught up", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Verified wallet and account updates will appear here.",
+                        color = Muted, fontSize = 13.sp)
+                }
+            }
+        } else notifications.forEach { item ->
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
+                containerColor = if (item.readAt == null) Color(0xFF18334D) else ElevatedSurface
+            ), shape = RoundedCornerShape(14.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(item.title, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f))
+                        if (item.readAt == null) {
+                            Text("NEW", color = Color(0xFFFFB45E), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Text(item.message, color = Muted, fontSize = 13.sp)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(item.createdAt.replace('T', ' ').take(16), color = Muted, fontSize = 10.sp)
+                        if (item.readAt == null && token != null) {
+                            TextButton(enabled = !updating, onClick = {
+                                scope.launch {
+                                    updating = true
+                                    try {
+                                        WalletApi.markNotificationRead(token, item.id)
+                                        notifications = notifications.map { if (it.id == item.id) it.copy(readAt = "read") else it }
+                                        unreadCount = (unreadCount - 1).coerceAtLeast(0)
+                                        onUnreadCountChanged(unreadCount)
+                                    } catch (failure: Exception) {
+                                        error = failure.message ?: "Could not update notification."
+                                    } finally { updating = false }
+                                }
+                            }) { Text("Mark as read", color = Teal, fontSize = 11.sp) }
+                        }
+                    }
+                }
             }
         }
     }
@@ -1247,6 +1362,7 @@ private fun HomeScreen(
     isBalanceRefreshing: Boolean,
     balanceError: String?,
     balanceUpdatedAt: String?,
+    unreadNotificationCount: Int,
     onRefreshBalance: () -> Unit,
     onServiceSelected: (WalletService) -> Unit,
     onViewAllTransactions: () -> Unit,
@@ -1278,7 +1394,14 @@ private fun HomeScreen(
                 }
             }
             IconButton(onClick = onNotificationsClick) {
-                Icon(Icons.Filled.Notifications, contentDescription = "Notifications", tint = Ink, modifier = Modifier.size(25.dp))
+                Box {
+                    Icon(Icons.Filled.Notifications, contentDescription = if (unreadNotificationCount > 0) "Notifications, $unreadNotificationCount unread" else "Notifications",
+                        tint = Ink, modifier = Modifier.size(25.dp))
+                    if (unreadNotificationCount > 0) {
+                        Surface(Modifier.align(Alignment.TopEnd).size(9.dp), shape = RoundedCornerShape(5.dp),
+                            color = Color(0xFFFF8A00)) {}
+                    }
+                }
             }
         }
         Card(
