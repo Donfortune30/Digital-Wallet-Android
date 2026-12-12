@@ -34,7 +34,7 @@ data class PaystackCheckout(val reference: String, val authorizationUrl: String)
 data class BankOption(val name: String, val code: String)
 data class ResolvedBankAccount(val accountName: String, val verifiedAt: String)
 data class SavedBeneficiary(val id: String, val bankName: String, val accountName: String, val maskedAccountNumber: String, val createdAt: String)
-data class TransactionPinStatus(val isSet: Boolean, val isLocked: Boolean)
+data class TransactionPinStatus(val isSet: Boolean, val isLocked: Boolean, val pinDigits: Int)
 data class KycSubmission(
     val id: String,
     val documentType: String,
@@ -156,7 +156,7 @@ object WalletApi {
 
     suspend fun getTransactionPinStatus(token: String): TransactionPinStatus {
         val response = request(path = "/v1/me/transaction-pin/status", token = token)
-        return TransactionPinStatus(response.optBoolean("isSet"), response.optBoolean("isLocked"))
+        return TransactionPinStatus(response.optBoolean("isSet"), response.optBoolean("isLocked"), response.optInt("pinDigits", 4))
     }
 
     suspend fun createTransactionPin(token: String, currentPassword: String, pin: String) {
