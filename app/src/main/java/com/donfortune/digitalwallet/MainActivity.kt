@@ -1566,17 +1566,28 @@ private fun ProfileScreen(
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             try {
-                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > 2 * 1024 * 1024) break
+                        output.write(buffer, 0, count)
+                    }
+                    if (total > 2 * 1024 * 1024) null else output.toByteArray()
+                }
                 val mime = when {
-                    bytes == null -> null
-                    bytes.size < 12 || bytes.size > 2 * 1024 * 1024 -> null
+                    bytes == null || bytes.size < 12 -> null
                     bytes[0] == 0xff.toByte() && bytes[1] == 0xd8.toByte() && bytes[2] == 0xff.toByte() -> "image/jpeg"
                     bytes.copyOfRange(0, 8).contentEquals(byteArrayOf(0x89.toByte(),0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a)) -> "image/png"
                     String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" && String(bytes, 8, 4, Charsets.US_ASCII) == "WEBP" -> "image/webp"
                     else -> null
                 }
                 if (bytes == null || mime == null) {
-                    pickerError = "Choose a valid JPEG, PNG or WebP image no larger than 2 MB."
+                    pickerError = "Choose a valid JPEG, PNG or WebP photo up to 2 MB."
                 } else {
                     pickerError = null
                     onPhotoSelected(bytes, mime)
@@ -1589,105 +1600,94 @@ private fun ProfileScreen(
     Column(
         modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("My account", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("Your personal wallet profile", color = Muted, fontSize = 13.sp)
+        Text("Profile", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF062543))) {
-            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically,
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Surface(Modifier.size(60.dp), shape = RoundedCornerShape(30.dp), color = KoboGreenContainer) {
+                Surface(Modifier.size(58.dp), shape = RoundedCornerShape(29.dp), color = KoboGreenContainer) {
                     androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
                         if (profilePhoto != null) {
                             Image(bitmap = profilePhoto, contentDescription = "Profile photo",
                                 modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                         } else {
-                            Text(customerName.trim().take(1).uppercase(), color = Color(0xFFFFC94A), fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                            Text(customerName.trim().take(1).uppercase(), color = Color(0xFFFFC94A),
+                                fontSize = 23.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(customerName, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text("MarkPay customer", color = Color(0xFFB8C7D7), fontSize = 11.sp)
+                    Text(email, color = Muted, fontSize = 12.sp)
                 }
             }
         }
-        OutlinedButton(
-            onClick = { photoPicker.launch("image/*") },
-            enabled = !photoLoading,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(if (photoLoading) "Updating photo…" else if (profilePhoto == null) "Add profile photo" else "Change profile photo")
-        }
-        if (profilePhoto != null) {
-            TextButton(onClick = onRemovePhoto, enabled = !photoLoading, modifier = Modifier.fillMaxWidth()) {
-                Text("Remove profile photo", color = Muted)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { photoPicker.launch("image/*") }, enabled = !photoLoading,
+                modifier = Modifier.weight(1f)) {
+                Text(if (photoLoading) "Updating…" else if (profilePhoto == null) "Add photo" else "Change photo")
+            }
+            if (profilePhoto != null) {
+                OutlinedButton(onClick = onRemovePhoto, enabled = !photoLoading, modifier = Modifier.weight(1f)) {
+                    Text("Remove photo")
+                }
             }
         }
-        Text("JPEG, PNG or WebP · Maximum 2 MB. Only you can access your profile photo.",
-            color = Muted, fontSize = 11.sp)
         (photoMessage ?: pickerError)?.let { message ->
-            Text(message, color = if (message.contains("updated") || message.contains("removed")) Success else Color(0xFFFFB4B4),
-                fontSize = 12.sp)
+            Text(message, color = if (message.contains("updated") || message.contains("removed")) Success else Color(0xFFFFB4B4), fontSize = 12.sp)
         }
-        Text("SAVED BENEFICIARIES", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
-            shape = RoundedCornerShape(16.dp)) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Saved bank accounts", color = Ink, fontWeight = FontWeight.SemiBold)
-                Text("Save a verified beneficiary only when you choose. Account numbers are encrypted and shown masked.", color = Muted, fontSize = 12.sp)
-                Button(onClick = onOpenBeneficiaries, modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Teal)) {
-                    Text("Manage saved beneficiaries", color = Color.White)
-                }
-            }
-        }
-        Text("IDENTITY VERIFICATION", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
             shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text("Verify your identity", color = Ink, fontWeight = FontWeight.SemiBold)
-                Text("Submit a valid identity document for secure manual review. Uploading a document does not automatically verify your account.",
-                    color = Muted, fontSize = 12.sp)
-                Button(onClick = onOpenKyc, enabled = kycEnabled, modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Teal)) {
-                    Text("Open identity verification", color = Color.White)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Wallet account", color = Ink, fontWeight = FontWeight.SemiBold)
+                    Text("Tier $accountTier", color = Color(0xFFFFC94A), fontWeight = FontWeight.Bold)
                 }
-                if (!kycEnabled) Text("Identity verification is available after you sign in to a customer account.", color = Muted, fontSize = 11.sp)
+                Text(accountStatus.replaceFirstChar { it.uppercase() }, color = if (accountStatus == "active") Success else Muted, fontSize = 12.sp)
+                Button(onClick = onOpenAccountUpgrade, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Teal)) {
+                    Text("Upgrade account", color = Color.White)
+                }
             }
         }
-        Text("ACCOUNT INFORMATION", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
             shape = RoundedCornerShape(16.dp)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
-                ReceiptDetailRow("Account name", customerName)
-                ReceiptDetailRow("Email address", email.ifBlank { "Not available" })
-                ReceiptDetailRow("Phone number", phone.ifBlank { "Not available" })
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                Text("Personal information", color = Ink, fontWeight = FontWeight.SemiBold)
+                ReceiptDetailRow("Full name", customerName)
+                ReceiptDetailRow("Email", email.ifBlank { "Not available" })
+                ReceiptDetailRow("Phone", phone.ifBlank { "Not available" })
                 ReceiptDetailRow("Address", address.ifBlank { "Not added" })
-                ReceiptDetailRow("Wallet type", if (customerName == "Demo customer") "Demo wallet" else "Digital wallet")
-                if (kycEnabled) OutlinedButton(onClick = onEditProfile, modifier = Modifier.fillMaxWidth()) { Text("Edit profile") }
+                OutlinedButton(onClick = onEditProfile, modifier = Modifier.fillMaxWidth()) { Text("Edit profile") }
             }
         }
-        Text("SECURITY & SUPPORT", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
             shape = RoundedCornerShape(16.dp)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Secure sign-in", color = Ink, fontWeight = FontWeight.SemiBold)
-                Text("Change your password and protect access to your wallet.", color = Muted, fontSize = 12.sp)
-                if (kycEnabled) OutlinedButton(onClick = onChangePassword, modifier = Modifier.fillMaxWidth()) { Text("Change password") }
-                androidx.compose.material3.HorizontalDivider(color = OutlineColor)
-                Text("Wallet services", color = Ink, fontWeight = FontWeight.SemiBold)
-                Text("Transfers, withdrawals and bill services are currently simulations. Paystack deposits use test mode.",
-                    color = Muted, fontSize = 11.sp)
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Saved beneficiaries", color = Ink, fontWeight = FontWeight.SemiBold)
+                OutlinedButton(onClick = onOpenBeneficiaries, modifier = Modifier.fillMaxWidth()) {
+                    Text("Manage saved accounts")
+                }
+            }
+        }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+            shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Security", color = Ink, fontWeight = FontWeight.SemiBold)
+                OutlinedButton(onClick = onManageTransactionPin, modifier = Modifier.fillMaxWidth()) {
+                    Text("Transaction PIN")
+                }
+                OutlinedButton(onClick = onChangePassword, modifier = Modifier.fillMaxWidth()) {
+                    Text("Change password")
+                }
             }
         }
         Button(onClick = onLogout, modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25364D))) {
             Text("Sign out", color = Ink)
         }
-        Text("MARKPAY · Your wallet, simply managed", modifier = Modifier.fillMaxWidth(),
-            color = Muted, fontSize = 10.sp)
     }
 }
 
