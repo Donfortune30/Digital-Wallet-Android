@@ -33,12 +33,12 @@ class WalletValidationTest {
         assertFalse(WalletValidation.isValidPhoneNumber("06012345678"))
     }
     @Test
-    fun validatesSixDigitTransactionPins() {
-        assertTrue(WalletValidation.isValidTransactionPin("123456"))
+    fun validatesFourDigitTransactionPins() {
+        assertTrue(WalletValidation.isValidTransactionPin("1234"))
+        assertFalse(WalletValidation.isValidTransactionPin("123"))
         assertFalse(WalletValidation.isValidTransactionPin("12345"))
-        assertFalse(WalletValidation.isValidTransactionPin("1234567"))
-        assertFalse(WalletValidation.isValidTransactionPin("12a456"))
-        assertFalse(WalletValidation.isValidTransactionPin("１２３４５６"))
+        assertFalse(WalletValidation.isValidTransactionPin("12a4"))
+        assertFalse(WalletValidation.isValidTransactionPin("１２３４"))
     }
 
     @Test
