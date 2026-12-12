@@ -69,6 +69,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberUpdatedState
@@ -99,16 +100,32 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
 
-private val Ink = Color(0xFFF4F6FA)
-private val Teal = Color(0xFFFF8A00)
-private val Canvas = Color(0xFF071426)
-private val Muted = Color(0xFFB8C7D8)
-private val Success = Color(0xFF35C58A)
-private val KoboGreenLight = Color(0xFFFFB347)
-private val KoboGreenContainer = Color(0xFF25364D)
-private val CardSurface = Color(0xFF10243B)
-private val ElevatedSurface = Color(0xFF172D46)
-private val OutlineColor = Color(0xFF30445D)
+private data class MarkPayPalette(
+    val ink: Color, val accent: Color, val canvas: Color, val muted: Color,
+    val success: Color, val accentSoft: Color, val accentContainer: Color,
+    val card: Color, val elevated: Color, val outline: Color
+)
+private val DarkMarkPayPalette = MarkPayPalette(
+    Color(0xFFF4F6FA), Color(0xFFFF8A00), Color(0xFF071426), Color(0xFFB8C7D8),
+    Color(0xFF35C58A), Color(0xFFFFB347), Color(0xFF25364D),
+    Color(0xFF10243B), Color(0xFF172D46), Color(0xFF30445D)
+)
+private val LightMarkPayPalette = MarkPayPalette(
+    Color(0xFF152238), Color(0xFFE87500), Color(0xFFF4F7FB), Color(0xFF53657A),
+    Color(0xFF16865B), Color(0xFFFFA52F), Color(0xFFFFE8CC),
+    Color(0xFFFFFFFF), Color(0xFFEAF0F7), Color(0xFFCCD6E2)
+)
+private var activeMarkPayPalette by mutableStateOf(DarkMarkPayPalette)
+private val Ink get() = activeMarkPayPalette.ink
+private val Teal get() = activeMarkPayPalette.accent
+private val Canvas get() = activeMarkPayPalette.canvas
+private val Muted get() = activeMarkPayPalette.muted
+private val Success get() = activeMarkPayPalette.success
+private val KoboGreenLight get() = activeMarkPayPalette.accentSoft
+private val KoboGreenContainer get() = activeMarkPayPalette.accentContainer
+private val CardSurface get() = activeMarkPayPalette.card
+private val ElevatedSurface get() = activeMarkPayPalette.elevated
+private val OutlineColor get() = activeMarkPayPalette.outline
 
 private data class WalletService(
     val name: String,
@@ -161,6 +178,15 @@ class MainActivity : FragmentActivity() {
 private fun WalletApp() {
     val context = LocalContext.current
     val sessionStore = remember(context) { SecureSessionStore(context) }
+    var isLightTheme by remember(context) {
+        mutableStateOf(context.getSharedPreferences("markpay_preferences", android.content.Context.MODE_PRIVATE)
+            .getBoolean("light_theme_enabled", false))
+    }
+    LaunchedEffect(isLightTheme) {
+        context.getSharedPreferences("markpay_preferences", android.content.Context.MODE_PRIVATE)
+            .edit().putBoolean("light_theme_enabled", isLightTheme).apply()
+    }
+    activeMarkPayPalette = if (isLightTheme) LightMarkPayPalette else DarkMarkPayPalette
     var selectedTab by remember { mutableStateOf("Home") }
     var selectedService by remember { mutableStateOf<WalletService?>(null) }
     var balance by remember { mutableStateOf(0.0) }
@@ -359,20 +385,16 @@ private fun WalletApp() {
     }
 
     MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Teal,
-            onPrimary = Color.White,
-            primaryContainer = KoboGreenContainer,
-            onPrimaryContainer = Ink,
-            secondary = Color(0xFFFFB347),
-            onSecondary = Color(0xFF071426),
-            background = Canvas,
-            onBackground = Ink,
-            surface = CardSurface,
-            onSurface = Ink,
-            surfaceVariant = ElevatedSurface,
-            onSurfaceVariant = Muted,
-            outline = OutlineColor
+        colorScheme = if (isLightTheme) lightColorScheme(
+            primary = Teal, onPrimary = Color.White, secondary = KoboGreenLight,
+            onSecondary = Ink, background = Canvas, onBackground = Ink,
+            surface = CardSurface, onSurface = Ink, surfaceVariant = ElevatedSurface,
+            onSurfaceVariant = Muted, outline = OutlineColor
+        ) else darkColorScheme(
+            primary = Teal, onPrimary = Color.White, primaryContainer = KoboGreenContainer,
+            onPrimaryContainer = Ink, secondary = KoboGreenLight, onSecondary = Color(0xFF071426),
+            background = Canvas, onBackground = Ink, surface = CardSurface, onSurface = Ink,
+            surfaceVariant = ElevatedSurface, onSurfaceVariant = Muted, outline = OutlineColor
         )
     ) {
         if (currentUser == null) {
@@ -441,7 +463,7 @@ private fun WalletApp() {
         Scaffold(
             containerColor = Canvas,
             bottomBar = {
-                if (selectedService == null && transactionReceipt == null && selectedTab !in setOf("Notifications", "KYC", "Beneficiaries", "EditProfile", "ChangePassword", "TransactionPIN", "AccountUpgrade", "DeviceSessions")) NavigationBar(containerColor = CardSurface) {
+                if (selectedService == null && transactionReceipt == null && selectedTab !in setOf("Notifications", "KYC", "Beneficiaries", "EditProfile", "ChangePassword", "TransactionPIN", "AccountUpgrade", "DeviceSessions", "More", "Settings")) NavigationBar(containerColor = CardSurface) {
                     listOf("Home", "Wallet", "Services", "Profile").forEach { item ->
                         NavigationBarItem(
                             selected = selectedTab == item,
@@ -525,6 +547,18 @@ private fun WalletApp() {
                     "DeviceSessions" -> DeviceSessionsScreen(token = authToken!!, onBack = { selectedTab = "Profile" })
                     "HelpCenter" -> HelpCenterScreen(onBack = { selectedTab = "Profile" })
                     "Notifications" -> NotificationsScreen(token = authToken, onBack = { selectedTab = "Home" }, onUnreadCountChanged = { unreadNotificationCount = it })
+                    "More" -> MoreScreen(
+                        onBack = { selectedTab = "Profile" },
+                        onHelp = { selectedTab = "HelpCenter" },
+                        onNotifications = { selectedTab = "Notifications" },
+                        onBeneficiaries = { if (!isDemoSession) selectedTab = "Beneficiaries" },
+                        onSettings = { selectedTab = "Settings" }
+                    )
+                    "Settings" -> AppSettingsScreen(
+                        isLightTheme = isLightTheme,
+                        onThemeChanged = { isLightTheme = it },
+                        onBack = { selectedTab = "More" }
+                    )
                     "AccountUpgrade" -> AccountUpgradeScreen(
                         accountTier = accountTier, accountStatus = accountStatus, accountStatusLoaded = accountStatusLoaded, latestKycStatus = latestKycStatus,
                         onBack = { selectedTab = "Profile" },
@@ -679,6 +713,8 @@ private fun WalletApp() {
                         },
                         kycEnabled = !isDemoSession,
                         onOpenBeneficiaries = { if (!isDemoSession) selectedTab = "Beneficiaries" },
+                        onOpenMore = { selectedTab = "More" },
+                        onOpenSettings = { selectedTab = "Settings" },
                         onLogout = {
                             authToken?.takeUnless { isDemoSession }?.let { token -> scope.launch { runCatching { WalletApi.revokeCurrentDeviceSession(token) } } }
                             sessionStore.clear()
@@ -1389,7 +1425,10 @@ private fun HomeScreen(
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("MarkPay", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        MpInitialsLogo(26.dp)
+                        Text("MARKPAY", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    }
                     Text("Welcome, ${customerName.substringBefore(' ')}", color = Muted, fontSize = 12.sp)
                 }
             }
@@ -2018,6 +2057,8 @@ private fun ProfileScreen(
     onPhotoSelected: (ByteArray, String) -> Unit,
     onRemovePhoto: () -> Unit,
     onOpenBeneficiaries: () -> Unit,
+    onOpenMore: () -> Unit,
+    onOpenSettings: () -> Unit,
     onLogout: () -> Unit
 ) {
     val context = LocalContext.current
@@ -2061,7 +2102,10 @@ private fun ProfileScreen(
             .padding(horizontal = 16.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("Profile", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MpInitialsLogo(42.dp)
+            Text("Profile", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        }
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF062543))) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
@@ -2130,6 +2174,8 @@ private fun ProfileScreen(
                 }
             }
         }
+        ProfileNavigationRow("More", "Explore support, account tools and additional options", onOpenMore)
+        ProfileNavigationRow("Settings", "Customize your MARKPAY app preferences", onOpenSettings)
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
             shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2157,6 +2203,85 @@ private fun ProfileScreen(
         Button(onClick = onLogout, modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25364D))) {
             Text("Sign out", color = Ink)
+        }
+    }
+}
+
+@Composable
+private fun MpInitialsLogo(size: androidx.compose.ui.unit.Dp) {
+    Surface(Modifier.size(size), shape = RoundedCornerShape(size / 3), color = Teal) {
+        Box(contentAlignment = Alignment.Center) {
+            Text("MP", color = Color.White, fontSize = (size.value * 0.34f).sp, fontWeight = FontWeight.ExtraBold)
+        }
+    }
+}
+
+@Composable
+private fun ProfileNavigationRow(title: String, subtitle: String, onClick: () -> Unit) {
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+        shape = RoundedCornerShape(14.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(subtitle, color = Muted, fontSize = 12.sp)
+            }
+            Text("›", color = Teal, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun MoreScreen(
+    onBack: () -> Unit, onHelp: () -> Unit, onNotifications: () -> Unit,
+    onBeneficiaries: () -> Unit, onSettings: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState())
+        .padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        TextButton(onClick = onBack) { Text("‹  Back to profile", color = Teal) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MpInitialsLogo(40.dp)
+            Text("More", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        }
+        ProfileNavigationRow("Help Center", "Answers and customer support", onHelp)
+        ProfileNavigationRow("Notifications", "View account and transaction alerts", onNotifications)
+        ProfileNavigationRow("Saved beneficiaries", "Manage saved bank accounts", onBeneficiaries)
+        ProfileNavigationRow("Settings", "Theme and app preferences", onSettings)
+        Text("MARKPAY · Secure digital wallet", color = Muted, fontSize = 12.sp,
+            modifier = Modifier.padding(top = 10.dp))
+    }
+}
+
+@Composable
+private fun AppSettingsScreen(
+    isLightTheme: Boolean, onThemeChanged: (Boolean) -> Unit, onBack: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState())
+        .padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        TextButton(onClick = onBack) { Text("‹  Back to More", color = Teal) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MpInitialsLogo(40.dp)
+            Text("Settings", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+            shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Appearance", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("Choose the display brightness for MARKPAY. Your preference is saved on this device.",
+                    color = Muted, fontSize = 13.sp)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(if (isLightTheme) "Light theme" else "Dark theme", color = Ink, fontWeight = FontWeight.Bold)
+                        Text(if (isLightTheme) "Bright background" else "Dark navy background",
+                            color = Muted, fontSize = 12.sp)
+                    }
+                    OutlinedButton(onClick = { onThemeChanged(!isLightTheme) }) {
+                        Text(if (isLightTheme) "Switch to dark" else "Switch to light")
+                    }
+                }
+            }
         }
     }
 }
