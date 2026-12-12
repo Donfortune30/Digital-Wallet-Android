@@ -50,11 +50,27 @@ fun PaystackDepositScreen(
     var amountText by remember { mutableStateOf("") }
     var reference by remember { mutableStateOf<String?>(null) }
     var checkoutUrl by remember { mutableStateOf<String?>(null) }
-    val checkoutWebView = remember { WebView(context).apply { settings.javaScriptEnabled = true; settings.domStorageEnabled = true; settings.allowFileAccess = false; settings.allowContentAccess = false; settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW; webViewClient = object : WebViewClient() {
-        override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean = !url.startsWith("https://")
-    } } }
+    var checkoutFinished by remember { mutableStateOf(false) }
+    val checkoutWebView = remember {
+        WebView(context).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean = !url.startsWith("https://")
+                override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                    if (url.startsWith("https://standard.paystack.co/close")) {
+                        checkoutFinished = true
+                        view.stopLoading()
+                    }
+                }
+            }
+        }
+    }
     DisposableEffect(checkoutWebView) { onDispose { checkoutWebView.stopLoading(); checkoutWebView.destroy() } }
-    BackHandler(enabled = checkoutWebView.canGoBack()) { checkoutWebView.goBack() }
+    BackHandler(enabled = !checkoutFinished && checkoutWebView.canGoBack()) { checkoutWebView.goBack() }
     var message by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
 
@@ -84,7 +100,11 @@ fun PaystackDepositScreen(
                 } else {
                     Text("Complete payment securely below. Return to this screen and verify the payment after checkout.", color = Color(0xFFF4F6FA), fontSize = 14.sp)
                     Text("Reference: $reference", color = Color(0xFF9AA9BC), fontSize = 13.sp)
-                    checkoutUrl?.let { url ->
+                    if (checkoutFinished) {
+                        Text("Checkout returned to MARKPAY. Verify the payment before your wallet is credited.",
+                            color = Color(0xFFB8C7D8), fontSize = 14.sp)
+                    }
+                    checkoutUrl?.takeUnless { checkoutFinished }?.let { url ->
                         AndroidView(
                             factory = { checkoutWebView.apply { loadUrl(url) } },
                             update = { view -> if (view.url != url && view.url.isNullOrBlank()) view.loadUrl(url) },
@@ -116,6 +136,7 @@ fun PaystackDepositScreen(
                                 } else {
                                     val checkout = WalletApi.initializePaystackDeposit(token, kobo)
                                     reference = checkout.reference
+                                    checkoutFinished = false
                                     checkoutUrl = checkout.authorizationUrl
                                 }
                             }
