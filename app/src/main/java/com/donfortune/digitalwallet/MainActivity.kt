@@ -1864,11 +1864,11 @@ private fun ProfileScreen(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { photoPicker.launch("image/*") }, enabled = !photoLoading,
-                modifier = Modifier.weight(1f)) {
+                modifier = Modifier.weight(1f), enabled = !photoLoading && kycEnabled) {
                 Text(if (photoLoading) "Updating…" else if (profilePhoto == null) "Add photo" else "Change photo")
             }
             if (profilePhoto != null) {
-                OutlinedButton(onClick = onRemovePhoto, enabled = !photoLoading, modifier = Modifier.weight(1f)) {
+                OutlinedButton(onClick = onRemovePhoto, enabled = !photoLoading && kycEnabled, modifier = Modifier.weight(1f)) {
                     Text("Remove photo")
                 }
             }
