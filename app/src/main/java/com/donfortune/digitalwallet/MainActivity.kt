@@ -574,6 +574,7 @@ private fun WalletApp() {
                             authToken = null
                             currentUser = null
                             profilePhoto = null
+                            profileEmail = ""; profilePhone = ""; profileAddress = ""
                             isDemoSession = false
                             balance = 0.0
                             serverTransactions.clear()
@@ -1630,7 +1631,7 @@ private fun ProfileScreen(
                 ReceiptDetailRow("Phone number", phone.ifBlank { "Not available" })
                 ReceiptDetailRow("Address", address.ifBlank { "Not added" })
                 ReceiptDetailRow("Wallet type", if (customerName == "Demo customer") "Demo wallet" else "Digital wallet")
-                OutlinedButton(onClick = onEditProfile, modifier = Modifier.fillMaxWidth()) { Text("Edit profile") }
+                if (kycEnabled) OutlinedButton(onClick = onEditProfile, modifier = Modifier.fillMaxWidth()) { Text("Edit profile") }
             }
         }
         Text("SECURITY & SUPPORT", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -1639,7 +1640,7 @@ private fun ProfileScreen(
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Secure sign-in", color = Ink, fontWeight = FontWeight.SemiBold)
                 Text("Change your password and protect access to your wallet.", color = Muted, fontSize = 12.sp)
-                OutlinedButton(onClick = onChangePassword, modifier = Modifier.fillMaxWidth()) { Text("Change password") }
+                if (kycEnabled) OutlinedButton(onClick = onChangePassword, modifier = Modifier.fillMaxWidth()) { Text("Change password") }
                 androidx.compose.material3.HorizontalDivider(color = OutlineColor)
                 Text("Wallet services", color = Ink, fontWeight = FontWeight.SemiBold)
                 Text("Transfers, withdrawals and bill services are currently simulations. Paystack deposits use test mode.",
