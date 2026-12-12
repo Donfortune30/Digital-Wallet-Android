@@ -95,7 +95,7 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit) {
             }
             Column {
                 Text("Bill payments", color = MaterialTheme.colorScheme.onBackground, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-                Text("Airtime, data, electricity and TV", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                Text("Airtime, data, electricity and TV", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             }
         }
 
@@ -105,7 +105,7 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit) {
             colors = CardDefaults.cardColors(containerColor = Color(0xFF10243B))
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("MARKPAY BILL PAYMENTS", color = Color(0xFFFFB347), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("MARKPAY BILL PAYMENTS", color = Color(0xFFFFB347), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text("Coming soon", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                 Text(
                     "We are preparing Monnify bill-payment services. You can view the supported service types below, but purchases are not open yet.",
@@ -126,7 +126,7 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit) {
                         Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(category.icon, contentDescription = null, tint = Color(0xFFFFB347), modifier = Modifier.size(27.dp))
                             Text(category.title, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                            Text(category.description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 15.sp)
+                            Text(category.description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 15.sp)
                         }
                     }
                 }
@@ -143,19 +143,19 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit) {
                 when {
                     loading -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFFFFB347))
-                        Text("Checking provider readiness…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                        Text("Checking provider readiness…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                     }
-                    error != null -> Text(error!!, color = Color(0xFFFFB4B4), fontSize = 12.sp)
+                    error != null -> Text(error!!, color = Color(0xFFFFB4B4), fontSize = 13.sp)
                     else -> {
-                        Text("Provider: Monnify", color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp)
+                        Text("Provider: Monnify", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
                         Text(
                             if (readiness?.providerActivationConfirmed == true) "Provider activation confirmed"
                             else "Waiting for Monnify Bills Payment activation",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp
                         )
                         Text(
                             "Live purchases: Disabled",
-                            color = Color(0xFFFFC078), fontSize = 12.sp, fontWeight = FontWeight.Bold
+                            color = Color(0xFFFFC078), fontSize = 13.sp, fontWeight = FontWeight.Bold
                         )
                     }
                 }
@@ -170,7 +170,7 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit) {
 
         Text(
             "No wallet money is deducted and no biller is contacted from this screen. Live purchases will only be enabled after provider activation, partner approval and end-to-end testing.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp
         )
     }
 }
