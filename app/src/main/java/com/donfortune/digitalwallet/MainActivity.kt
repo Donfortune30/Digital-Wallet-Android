@@ -202,20 +202,6 @@ private fun WalletApp() {
     var historyRefreshMessage by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
-    BackHandler(enabled = transactionReceipt != null || selectedService != null || selectedTab !in setOf("Home", "Wallet", "Services", "Profile")) {
-        when {
-            transactionReceipt != null -> transactionReceipt = null
-            selectedService != null -> selectedService = null
-            selectedTab == "Settings" -> selectedTab = "More"
-            selectedTab == "More" -> selectedTab = "Profile"
-            selectedTab == "Notifications" -> selectedTab = "Home"
-            selectedTab == "KYC" -> selectedTab = "AccountUpgrade"
-            selectedTab in setOf("HelpCenter", "EditProfile", "ChangePassword", "TransactionPIN", "DeviceSessions", "Beneficiaries", "AccountUpgrade") -> selectedTab = "Profile"
-            else -> selectedTab = "Home"
-        }
-    }
-
-
     suspend fun refreshServerHistory(token: String) {
         historyLoading = true
         historyError = null
@@ -266,6 +252,21 @@ private fun WalletApp() {
     var biometricEnabled by remember { mutableStateOf(BiometricSecurityStore.isEnabled(context)) }
     var biometricLocked by remember { mutableStateOf(false) }
     var transactionReceipt by remember { mutableStateOf<TransactionReceipt?>(null) }
+
+    BackHandler(enabled = transactionReceipt != null || selectedService != null || selectedTab !in setOf("Home", "Wallet", "Services", "Profile")) {
+        when {
+            transactionReceipt != null -> transactionReceipt = null
+            selectedService != null -> selectedService = null
+            selectedTab == "Settings" -> selectedTab = "More"
+            selectedTab == "More" -> selectedTab = "Profile"
+            selectedTab == "Notifications" -> selectedTab = "Home"
+            selectedTab == "KYC" -> selectedTab = "AccountUpgrade"
+            selectedTab in setOf("HelpCenter", "EditProfile", "ChangePassword", "TransactionPIN", "DeviceSessions", "Beneficiaries", "AccountUpgrade") -> selectedTab = "Profile"
+            else -> selectedTab = "Home"
+        }
+    }
+
+
     var isRestoringSession by remember { mutableStateOf(true) }
     var sessionRestoreMessage by remember { mutableStateOf<String?>(null) }
     var initialRestoreComplete by remember { mutableStateOf(false) }
