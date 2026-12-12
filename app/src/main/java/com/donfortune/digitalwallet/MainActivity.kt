@@ -372,6 +372,8 @@ private fun WalletApp() {
                     historyError = null
                     isDemoSession = true
                     currentUser = "Demo customer"
+                    profileEmail = ""; profilePhone = ""; profileAddress = ""
+                    accountTier = 1; accountStatus = "demo"; latestKycStatus = "not_submitted"
                     balance = 125000.0
                 }
             )
@@ -598,6 +600,7 @@ private fun WalletApp() {
                             currentUser = null
                             profilePhoto = null
                             profileEmail = ""; profilePhone = ""; profileAddress = ""
+                            accountTier = 1; accountStatus = "active"; latestKycStatus = "not_submitted"
                             isDemoSession = false
                             balance = 0.0
                             serverTransactions.clear()
@@ -757,8 +760,8 @@ private fun TransactionPinScreen(token: String, onBack: () -> Unit) {
                 when {
                     !isSet && currentPassword.isBlank() -> error = "Enter your account password."
                     isSet && resetWithPassword && currentPassword.isBlank() -> error = "Enter your account password."
-                    isSet && !resetWithPassword && currentPin.length != 6 -> error = "Enter your current six-digit PIN."
-                    newPin.length != 6 -> error = "Your new PIN must contain six digits."
+                    isSet && !resetWithPassword && !WalletValidation.isValidTransactionPin(currentPin) -> error = "Enter your current six-digit PIN."
+                    !WalletValidation.isValidTransactionPin(newPin) -> error = "Your new PIN must contain six digits."
                     newPin != confirmPin -> error = "The new PINs do not match."
                     currentPin == newPin && !resetWithPassword -> error = "Choose a different PIN."
                     else -> {
@@ -1591,7 +1594,7 @@ private fun ServiceFormScreen(
                     needsBank && !bankIsSelected -> message = "Select a bank to continue."
                     needsBank && !WalletValidation.isValidAccountNumber(target) -> message = "Account number must contain exactly 10 digits."
                     needsBank && !accountIsVerified -> message = "Wait for the account name to be verified before continuing."
-                    needsBank && !isDemoSession && transactionPin.length != 6 -> message = "Enter your six-digit transaction PIN."
+                    needsBank && !isDemoSession && !WalletValidation.isValidTransactionPin(transactionPin) -> message = "Enter your six-digit transaction PIN."
                     (service.name == "Airtime" || service.name == "Data") && !WalletValidation.isValidPhoneNumber(target) -> message = "Enter a valid 11-digit Nigerian phone number."
                     !isCredit && amount > balance -> message = "Insufficient wallet balance."
                     else -> {
@@ -2145,11 +2148,7 @@ private fun KycScreen(token: String, accountTier: Int, initialDocumentType: Stri
         }
     }
 
-    val latest = submissions.firstOrNull()
     val hasPending = submissions.any { it.status == "pending" }
-    val hasApprovedIdentity = submissions.any {
-        it.status == "approved" && it.documentType in setOf("national_id", "passport", "drivers_license", "voters_card")
-    }
     val availableTypes = documentTypes.filter { (type, _) ->
         if (accountTier >= 2) type == "proof_of_address" else type != "proof_of_address"
     }.filterNot { (type, _) -> submissions.any { it.status == "approved" && it.documentType == type } }
@@ -2167,7 +2166,7 @@ private fun KycScreen(token: String, accountTier: Int, initialDocumentType: Stri
     ) {
         TextButton(onClick = onBack) { Text("‹  Back to account upgrade", color = Teal) }
         Text("Account verification", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text("Submit your own identity document for review by an authorized administrator.",
+        Text("Submit the requested document for secure review.",
             color = Muted, fontSize = 13.sp)
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
             shape = RoundedCornerShape(16.dp)) {
@@ -2194,7 +2193,7 @@ private fun KycScreen(token: String, accountTier: Int, initialDocumentType: Stri
             OutlinedButton(onClick = {
                 documentPicker.launch(arrayOf("application/pdf", "image/jpeg", "image/png", "image/webp"))
             }, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
-                Text(if (selectedDocument == null) "Choose identity document" else "Choose a different document", color = Ink)
+                Text(if (selectedDocument == null) "Choose verification document" else "Choose a different document", color = Ink)
             }
             if (selectedDocument != null) {
                 Text("Document selected · ${selectedMime ?: "Unknown format"} · ${selectedDocument!!.size / 1024} KB",
@@ -2258,7 +2257,7 @@ private fun KycScreen(token: String, accountTier: Int, initialDocumentType: Stri
         } else if (submissions.isEmpty()) {
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
                 shape = RoundedCornerShape(14.dp)) {
-                Text("No identity document submitted yet.", modifier = Modifier.padding(15.dp), color = Muted, fontSize = 12.sp)
+                Text("No verification documents submitted yet.", modifier = Modifier.padding(15.dp), color = Muted, fontSize = 12.sp)
             }
         } else submissions.forEach { submission ->
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
