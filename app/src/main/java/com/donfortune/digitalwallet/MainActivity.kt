@@ -504,6 +504,7 @@ private fun WalletApp() {
                     }
                 }
                 else -> when (selectedTab) {
+                    "HelpCenter" -> HelpCenterScreen(onBack = { selectedTab = "Profile" })
                     "Notifications" -> NotificationsScreen(onBack = { selectedTab = "Home" })
                     "AccountUpgrade" -> AccountUpgradeScreen(
                         accountTier = accountTier, accountStatus = accountStatus, accountStatusLoaded = accountStatusLoaded, latestKycStatus = latestKycStatus,
@@ -601,6 +602,7 @@ private fun WalletApp() {
                         email = profileEmail, phone = profilePhone, address = profileAddress,
                         accountTier = accountTier, accountStatus = accountStatus, accountStatusLoaded = accountStatusLoaded,
                         onEditProfile = { selectedTab = "EditProfile" },
+                        onOpenHelpCenter = { selectedTab = "HelpCenter" },
                         onChangePassword = { selectedTab = "ChangePassword" },
                         biometricEnabled = biometricEnabled,
                         onToggleBiometric = {
@@ -1875,6 +1877,7 @@ private fun ProfileScreen(
     accountStatus: String,
     accountStatusLoaded: Boolean,
     onEditProfile: () -> Unit,
+    onOpenHelpCenter: () -> Unit,
     onChangePassword: () -> Unit,
     biometricEnabled: Boolean,
     onToggleBiometric: () -> Unit,
@@ -2002,6 +2005,9 @@ private fun ProfileScreen(
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
             shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Help & support", color = Ink, fontWeight = FontWeight.SemiBold)
+                Text("Find answers to common questions or contact support.", color = Muted, fontSize = 12.sp)
+                OutlinedButton(onClick = onOpenHelpCenter, modifier = Modifier.fillMaxWidth()) { Text("Open Help Center") }
                 Text("Security", color = Ink, fontWeight = FontWeight.SemiBold)
                 if (kycEnabled) {
                     OutlinedButton(onClick = onManageTransactionPin, modifier = Modifier.fillMaxWidth()) {
