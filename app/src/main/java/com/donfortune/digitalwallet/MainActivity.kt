@@ -464,7 +464,7 @@ private fun WalletApp() {
                 else -> when (selectedTab) {
                     "Notifications" -> NotificationsScreen(onBack = { selectedTab = "Home" })
                     "AccountUpgrade" -> AccountUpgradeScreen(
-                        accountTier = accountTier, accountStatus = accountStatus,
+                        accountTier = accountTier, accountStatus = accountStatus, latestKycStatus = latestKycStatus,
                         onBack = { selectedTab = "Profile" },
                         onOpenIdentity = { kycInitialType = "national_id"; selectedTab = "KYC" },
                         onOpenAddress = { kycInitialType = "proof_of_address"; selectedTab = "KYC" }
