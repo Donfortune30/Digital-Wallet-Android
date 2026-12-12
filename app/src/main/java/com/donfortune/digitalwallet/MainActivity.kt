@@ -431,6 +431,7 @@ private fun WalletApp() {
                         padding = padding,
                         balance = balance,
                         customerName = currentUser ?: "Customer",
+                        profilePhoto = profilePhoto,
                         transactions = (serverTransactions + transactions).sortedByDescending { it.dateTime ?: "" },
                         isDemoSession = isDemoSession,
                         isBalanceRefreshing = balanceRefreshing,
@@ -586,7 +587,7 @@ private fun TransactionReceiptScreen(
                 val intent = Intent(Intent.ACTION_SEND).apply {
                     type = "image/png"
                     putExtra(Intent.EXTRA_STREAM, receiptUri)
-                    clipData = android.content.ClipData.newUri(context.contentResolver, "Markcom Wallet receipt", receiptUri)
+                    clipData = android.content.ClipData.newUri(context.contentResolver, "MarkPay receipt", receiptUri)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 context.startActivity(Intent.createChooser(intent, "Share Markcom receipt"))
@@ -630,8 +631,7 @@ private fun createReceiptImage(context: android.content.Context, receipt: Transa
         if (line.isNotEmpty()) { canvas.drawText(line, x, y, p); y += size + 12f }
         return y
     }
-    drawText("MARKCOM", 100f, 145f, 54f, navy, true)
-    drawText("W A L L E T", 102f, 205f, 25f, navy, true)
+    drawText("MARKPAY", 100f, 165f, 58f, navy, true)
     drawText("OFFICIAL TRANSACTION RECEIPT", 100f, 390f, 28f, muted, true)
     drawText(receipt.transactionType.uppercase(Locale.ROOT), 100f, 455f, 40f, white, true)
     drawText("₦${formatMoney(receipt.amount)}", 100f, 565f, 76f, white, true)
@@ -646,7 +646,7 @@ private fun createReceiptImage(context: android.content.Context, receipt: Transa
     y += 58f
     drawText("IMPORTANT NOTE", 100f, y, 21f, muted, true)
     drawWrapped(receipt.note, 100f, y + 48f, 880f, 24f, white)
-    drawText("Thank you for using Markcom Wallet", 100f, 1360f, 25f, orange, true)
+    drawText("Thank you for using MarkPay", 100f, 1360f, 25f, orange, true)
     drawText("Keep this receipt for your records.", 100f, 1400f, 19f, muted)
     val directory = File(context.cacheDir, "receipts").apply { mkdirs() }
     val file = File(directory, "markcom-receipt-${System.currentTimeMillis()}.png")
@@ -709,7 +709,7 @@ private fun AuthScreen(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("MARKCOM WALLET", color = Teal, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text("MARKPAY", color = Teal, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         Text(
             if (isRegister) "Create your account" else "Welcome back",
@@ -814,6 +814,7 @@ private fun HomeScreen(
     padding: PaddingValues,
     balance: Double,
     customerName: String,
+    profilePhoto: ImageBitmap?,
     transactions: List<WalletTransaction>,
     isDemoSession: Boolean,
     isBalanceRefreshing: Boolean,
@@ -832,9 +833,22 @@ private fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("MARKCOM WALLET", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Text("Welcome, ${customerName.substringBefore(' ')}", color = Muted, fontSize = 12.sp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(Modifier.size(42.dp), shape = RoundedCornerShape(21.dp), color = KoboGreenContainer) {
+                    androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                        if (profilePhoto != null) {
+                            Image(bitmap = profilePhoto, contentDescription = "Profile photo",
+                                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        } else {
+                            Text(customerName.trim().take(1).uppercase(), color = Color(0xFFFFC94A),
+                                fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("MarkPay", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("Welcome, ${customerName.substringBefore(' ')}", color = Muted, fontSize = 12.sp)
+                }
             }
             IconButton(onClick = onNotificationsClick) {
                 Icon(Icons.Filled.Notifications, contentDescription = "Notifications", tint = Ink, modifier = Modifier.size(25.dp))
@@ -1124,7 +1138,7 @@ private fun ServiceFormScreen(
             .padding(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        TextButton(onClick = onBack) { Text("‹  Back to Markcom Wallet", color = Teal) }
+        TextButton(onClick = onBack) { Text("‹  Back to MarkPay", color = Teal) }
         Text(service.name, color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Text(service.description, color = Muted, fontSize = 13.sp)
         if (!isAddMoney) {
@@ -1438,7 +1452,7 @@ private fun ProfileScreen(
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(customerName, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text("Markcom Wallet customer", color = Color(0xFFB8C7D7), fontSize = 11.sp)
+                    Text("MarkPay customer", color = Color(0xFFB8C7D7), fontSize = 11.sp)
                 }
             }
         }
@@ -1484,7 +1498,7 @@ private fun ProfileScreen(
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25364D))) {
             Text("Sign out", color = Ink)
         }
-        Text("MARKCOM WALLET · Your wallet, simply managed", modifier = Modifier.fillMaxWidth(),
+        Text("MARKPAY · Your wallet, simply managed", modifier = Modifier.fillMaxWidth(),
             color = Muted, fontSize = 10.sp)
     }
 }
