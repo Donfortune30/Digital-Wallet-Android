@@ -296,10 +296,16 @@ private fun WalletApp() {
         initialRestoreComplete = true
     }
 
-    LaunchedEffect(authToken, isDemoSession) {
+    LaunchedEffect(authToken, isDemoSession, selectedTab) {
         val token = authToken
         if (token == null || isDemoSession) {
             unreadNotificationCount = 0
+        } else if (selectedTab == "Home") {
+            while (true) {
+                runCatching { WalletApi.getNotifications(token).second }
+                    .onSuccess { unreadNotificationCount = it }
+                delay(30_000)
+            }
         } else {
             runCatching { WalletApi.getNotifications(token).second }
                 .onSuccess { unreadNotificationCount = it }
