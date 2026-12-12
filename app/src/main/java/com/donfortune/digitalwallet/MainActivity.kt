@@ -484,7 +484,7 @@ private fun WalletApp() {
                             sessionRestoreMessage = "Your password was changed successfully. Sign in again with your new password."
                         }
                     )
-                    "KYC" -> KycScreen(token = authToken!!, initialDocumentType = kycInitialType, onBack = { selectedTab = "AccountUpgrade" })
+                    "KYC" -> KycScreen(token = authToken!!, accountTier = accountTier, initialDocumentType = kycInitialType, onBack = { selectedTab = "AccountUpgrade" })
                     "Beneficiaries" -> SavedBeneficiariesScreen(token = authToken!!, onBack = { selectedTab = "Profile" })
                     "Home" -> HomeScreen(
                         padding = padding,
@@ -2070,7 +2070,7 @@ private fun SavedBeneficiariesScreen(token: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun KycScreen(token: String, initialDocumentType: String, onBack: () -> Unit) {
+private fun KycScreen(token: String, accountTier: Int, initialDocumentType: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val documentTypes = listOf(
@@ -2151,7 +2151,7 @@ private fun KycScreen(token: String, initialDocumentType: String, onBack: () -> 
         it.status == "approved" && it.documentType in setOf("national_id", "passport", "drivers_license", "voters_card")
     }
     val availableTypes = documentTypes.filter { (type, _) ->
-        if (type == "proof_of_address") hasApprovedIdentity else !hasApprovedIdentity
+        if (accountTier >= 2) type == "proof_of_address" else type != "proof_of_address"
     }.filterNot { (type, _) -> submissions.any { it.status == "approved" && it.documentType == type } }
     LaunchedEffect(submissions, initialDocumentType) {
         if (availableTypes.none { it.first == selectedType }) {
