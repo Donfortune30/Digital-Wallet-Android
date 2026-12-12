@@ -627,7 +627,7 @@ private fun AccountUpgradeScreen(
     val reviewPending = latestKycStatus == "pending"
     Column(Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp)) {
-        TextButton(onClick = onBack) { Text("‹  Back to profile", color = Teal) }
+        TextButton(onClick = onBack) { Text("‹  Back to account upgrade", color = Teal) }
         Text("Wallet account upgrade", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF062543)),
             shape = RoundedCornerShape(16.dp)) {
@@ -706,6 +706,7 @@ private fun TransactionPinScreen(token: String, onBack: () -> Unit) {
         } finally { loading = false }
     }
     LaunchedEffect(token) { refreshStatus() }
+    LaunchedEffect(status?.isLocked) { if (status?.isLocked == true) resetWithPassword = true }
 
     Column(Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp)) {
@@ -727,7 +728,6 @@ private fun TransactionPinScreen(token: String, onBack: () -> Unit) {
             if (status?.isLocked == true) {
                 Text("PIN verification is temporarily locked after repeated incorrect attempts. Reset it using your account password.",
                     color = Color(0xFFFFD18A), fontSize = 12.sp)
-                resetWithPassword = true
             }
             if (!isSet || resetWithPassword) {
                 OutlinedTextField(value = currentPassword, onValueChange = { currentPassword = it; error = null },
@@ -2050,7 +2050,8 @@ private fun KycScreen(token: String, initialDocumentType: String, onBack: () -> 
         "national_id" to "National ID",
         "passport" to "International passport",
         "drivers_license" to "Driver's licence",
-        "voters_card" to "Voter's card"
+        "voters_card" to "Voter's card",
+        "proof_of_address" to "Proof of address"
     )
     var selectedType by remember(initialDocumentType) { mutableStateOf(initialDocumentType) }
     var typeMenuExpanded by remember { mutableStateOf(false) }
@@ -2118,8 +2119,18 @@ private fun KycScreen(token: String, initialDocumentType: String, onBack: () -> 
     }
 
     val latest = submissions.firstOrNull()
-    val hasPending = latest?.status == "pending"
-    val alreadyApproved = latest?.status == "approved"
+    val hasPending = submissions.any { it.status == "pending" }
+    val hasApprovedIdentity = submissions.any {
+        it.status == "approved" && it.documentType in setOf("national_id", "passport", "drivers_license", "voters_card")
+    }
+    val availableTypes = documentTypes.filter { (type, _) ->
+        if (type == "proof_of_address") hasApprovedIdentity else !hasApprovedIdentity
+    }.filterNot { (type, _) -> submissions.any { it.status == "approved" && it.documentType == type } }
+    LaunchedEffect(submissions, initialDocumentType) {
+        if (availableTypes.none { it.first == selectedType }) {
+            selectedType = availableTypes.firstOrNull()?.first ?: initialDocumentType
+        }
+    }
     val selectedTypeLabel = documentTypes.first { it.first == selectedType }.second
 
     Column(
@@ -2128,7 +2139,7 @@ private fun KycScreen(token: String, initialDocumentType: String, onBack: () -> 
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         TextButton(onClick = onBack) { Text("‹  Back to profile", color = Teal) }
-        Text("Identity verification", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("Account verification", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         Text("Submit your own identity document for review by an authorized administrator.",
             color = Muted, fontSize = 13.sp)
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
@@ -2140,19 +2151,19 @@ private fun KycScreen(token: String, initialDocumentType: String, onBack: () -> 
             }
         }
         Text("DOCUMENT TYPE", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        OutlinedButton(onClick = { typeMenuExpanded = true }, enabled = !uploading && !hasPending && !alreadyApproved,
+        OutlinedButton(onClick = { typeMenuExpanded = true }, enabled = !uploading && !hasPending && availableTypes.isNotEmpty(),
             modifier = Modifier.fillMaxWidth()) {
             Text(selectedTypeLabel, color = Ink)
         }
         DropdownMenu(expanded = typeMenuExpanded, onDismissRequest = { typeMenuExpanded = false }) {
-            documentTypes.forEach { (value, label) ->
+            availableTypes.forEach { (value, label) ->
                 DropdownMenuItem(text = { Text(label) }, onClick = {
                     selectedType = value
                     typeMenuExpanded = false
                 })
             }
         }
-        if (!hasPending && !alreadyApproved) {
+        if (!hasPending && availableTypes.any { it.first == selectedType }) {
             OutlinedButton(onClick = {
                 documentPicker.launch(arrayOf("application/pdf", "image/jpeg", "image/png", "image/webp"))
             }, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
@@ -2197,12 +2208,12 @@ private fun KycScreen(token: String, initialDocumentType: String, onBack: () -> 
                         color = Muted, fontSize = 12.sp)
                 }
             }
-        } else if (alreadyApproved) {
+        } else if (availableTypes.isEmpty()) {
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF123B35)),
                 shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("Identity approved", color = Success, fontWeight = FontWeight.Bold)
-                    Text("An authorized administrator has approved your latest identity submission.",
+                    Text("Verification completed", color = Success, fontWeight = FontWeight.Bold)
+                    Text("All required documents for the available account tiers have been approved.",
                         color = Muted, fontSize = 12.sp)
                 }
             }
