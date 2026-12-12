@@ -855,7 +855,9 @@ private fun TransactionPinScreen(token: String, onBack: () -> Unit) {
         } finally { loading = false }
     }
     LaunchedEffect(token) { refreshStatus() }
-    LaunchedEffect(status?.isLocked) { if (status?.isLocked == true) resetWithPassword = true }
+    LaunchedEffect(status?.isLocked, status?.isSet) {
+        if (status?.isLocked == true || status?.isSet == true) resetWithPassword = true
+    }
 
     Column(Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp)) {
@@ -2227,7 +2229,7 @@ private fun ProfileScreen(
 }
 
 @Composable
-private fun MpInitialsLogo(size: androidx.compose.ui.unit.Dp) {
+fun MpInitialsLogo(size: androidx.compose.ui.unit.Dp) {
     Surface(Modifier.size(size), shape = RoundedCornerShape(size / 3), color = Teal) {
         Box(contentAlignment = Alignment.Center) {
             Text("MP", color = Color.White, fontSize = (size.value * 0.34f).sp, fontWeight = FontWeight.ExtraBold)
