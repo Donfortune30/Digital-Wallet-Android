@@ -303,7 +303,7 @@ private fun WalletApp() {
 
     LaunchedEffect(authToken, selectedTab, isDemoSession) {
         val token = authToken
-        if (token != null && !isDemoSession) {
+        if (token != null && !isDemoSession && selectedTab in setOf("Home", "Profile", "AccountUpgrade", "KYC")) {
             try {
                 val profile = WalletApi.getCustomerProfile(token)
                 currentUser = profile.fullName
@@ -506,6 +506,10 @@ private fun WalletApp() {
                                     balanceError = null
                                     try {
                                         balance = WalletApi.getWalletBalance(token)
+                                        val profile = WalletApi.getCustomerProfile(token)
+                                        accountTier = profile.accountTier
+                                        accountStatus = profile.accountStatus
+                                        latestKycStatus = profile.latestKycStatus
                                         balanceUpdatedAt = java.text.SimpleDateFormat("hh:mm a", Locale.getDefault()).format(java.util.Date())
                                     } catch (error: Exception) {
                                         balanceError = error.message ?: "Could not refresh your wallet balance."
