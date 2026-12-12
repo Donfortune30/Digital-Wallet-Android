@@ -106,6 +106,64 @@ object WalletApi {
         return ResolvedBankAccount(accountName, verifiedAt)
     }
 
+    suspend fun uploadProfilePhoto(token: String, photo: ByteArray, mimeType: String) {
+        if (photo.isEmpty() || photo.size > 2 * 1024 * 1024 ||
+            mimeType !in setOf("image/jpeg", "image/png", "image/webp")) {
+            throw IllegalArgumentException("Choose a JPEG, PNG or WebP image up to 2 MB.")
+        }
+        photoRequest("/v1/me/profile/photo", "PUT", token, photo, mimeType)
+    }
+
+    suspend fun getProfilePhoto(token: String): ByteArray? =
+        photoRequest("/v1/me/profile/photo", "GET", token, allowNotFound = true)
+
+    suspend fun deleteProfilePhoto(token: String) {
+        request(path = "/v1/me/profile/photo", method = "DELETE", token = token)
+    }
+
+    private suspend fun photoRequest(
+        path: String,
+        method: String,
+        token: String,
+        body: ByteArray? = null,
+        mimeType: String = "application/octet-stream",
+        allowNotFound: Boolean = false
+    ): ByteArray? = withContext(Dispatchers.IO) {
+        val connection = (URL(BASE_URL + path).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 20_000
+            readTimeout = 20_000
+            setRequestProperty("Accept", "image/jpeg, image/png, image/webp, application/json")
+            setRequestProperty("Authorization", "Bearer $token")
+            if (body != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", mimeType)
+            }
+        }
+        try {
+            if (body != null) connection.outputStream.use { it.write(body) }
+            val status = connection.responseCode
+            if (allowNotFound && status == 404) return@withContext null
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val bytes = stream?.use { it.readBytes() } ?: ByteArray(0)
+            if (status !in 200..299) {
+                val message = runCatching {
+                    org.json.JSONObject(bytes.toString(Charsets.UTF_8)).optString("error")
+                }.getOrNull().orEmpty().ifBlank {
+                    "Profile photo request failed ($status)."
+                }
+                throw WalletApiException(message, status)
+            }
+            bytes
+        } catch (error: java.net.SocketTimeoutException) {
+            throw IllegalStateException("The wallet server took too long to respond. Please try again.")
+        } catch (error: java.net.UnknownHostException) {
+            throw IllegalStateException("Cannot reach the wallet server. Check your internet connection.")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     suspend fun initializePaystackDeposit(token: String, amountKobo: Long): PaystackCheckout {
         val response = request(
             path = "/v1/payments/paystack/initialize",
