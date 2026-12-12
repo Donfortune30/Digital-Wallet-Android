@@ -16,6 +16,7 @@ class WalletApiException(message: String, val statusCode: Int) : IllegalStateExc
 data class PaystackCheckout(val reference: String, val authorizationUrl: String)
 data class BankOption(val name: String, val code: String)
 data class ResolvedBankAccount(val accountName: String, val verifiedAt: String)
+data class SavedBeneficiary(val id: String, val bankName: String, val accountName: String, val maskedAccountNumber: String, val createdAt: String)
 data class KycSubmission(
     val id: String,
     val documentType: String,
@@ -112,6 +113,48 @@ object WalletApi {
             throw IllegalStateException("The bank provider did not return a verified account name.")
         }
         return ResolvedBankAccount(accountName, verifiedAt)
+    }
+
+    suspend fun getSavedBeneficiaries(token: String): List<SavedBeneficiary> {
+        val response = request(path = "/v1/me/beneficiaries", token = token)
+        val items = response.optJSONArray("beneficiaries")
+            ?: throw IllegalStateException("Your saved beneficiaries are unavailable.")
+        return buildList {
+            for (index in 0 until items.length()) {
+                val item = items.optJSONObject(index) ?: continue
+                val id = item.optString("id")
+                if (id.isNotBlank()) add(SavedBeneficiary(
+                    id = id,
+                    bankName = item.optString("bankName"),
+                    accountName = item.optString("accountName"),
+                    maskedAccountNumber = item.optString("maskedAccountNumber"),
+                    createdAt = item.optString("createdAt")
+                ))
+            }
+        }
+    }
+
+    suspend fun saveBeneficiary(token: String, accountNumber: String, bank: BankOption): SavedBeneficiary {
+        val response = request(
+            path = "/v1/me/beneficiaries",
+            method = "POST",
+            body = JSONObject()
+                .put("accountNumber", accountNumber)
+                .put("bankCode", bank.code)
+                .put("bankName", bank.name)
+                .put("consent", true),
+            token = token
+        )
+        val item = response.optJSONObject("beneficiary")
+            ?: throw IllegalStateException("The server did not confirm that the beneficiary was saved.")
+        val id = item.optString("id")
+        if (id.isBlank()) throw IllegalStateException("The server did not confirm that the beneficiary was saved.")
+        return SavedBeneficiary(id, item.optString("bankName"), item.optString("accountName"),
+            item.optString("maskedAccountNumber"), item.optString("createdAt"))
+    }
+
+    suspend fun deleteSavedBeneficiary(token: String, id: String) {
+        request(path = "/v1/me/beneficiaries/$id", method = "DELETE", token = token)
     }
 
     suspend fun uploadProfilePhoto(token: String, photo: ByteArray, mimeType: String) {
