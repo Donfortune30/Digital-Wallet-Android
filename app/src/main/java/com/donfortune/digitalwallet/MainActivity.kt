@@ -93,6 +93,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
@@ -208,6 +209,9 @@ private fun WalletApp() {
     var profilePhoto by remember { mutableStateOf<ImageBitmap?>(null) }
     var profilePhotoLoading by remember { mutableStateOf(false) }
     var profilePhotoMessage by remember { mutableStateOf<String?>(null) }
+    var profileEmail by remember { mutableStateOf("") }
+    var profilePhone by remember { mutableStateOf("") }
+    var profileAddress by remember { mutableStateOf("")
     var authToken by remember { mutableStateOf<String?>(null) }
     var isDemoSession by remember { mutableStateOf(false) }
     var transactionReceipt by remember { mutableStateOf<TransactionReceipt?>(null) }
@@ -293,6 +297,21 @@ private fun WalletApp() {
         }
     }
 
+    LaunchedEffect(authToken, selectedTab, isDemoSession) {
+        val token = authToken
+        if (selectedTab == "Profile" && token != null && !isDemoSession) {
+            try {
+                val profile = WalletApi.getCustomerProfile(token)
+                currentUser = profile.fullName
+                profileEmail = profile.email
+                profilePhone = profile.phone
+                profileAddress = profile.address
+            } catch (error: Exception) {
+                sessionRestoreMessage = error.message ?: "Your profile could not be refreshed."
+            }
+        }
+    }
+
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Teal,
@@ -349,7 +368,7 @@ private fun WalletApp() {
         Scaffold(
             containerColor = Canvas,
             bottomBar = {
-                if (selectedService == null && transactionReceipt == null && selectedTab !in setOf("Notifications", "KYC", "Beneficiaries")) NavigationBar(containerColor = CardSurface) {
+                if (selectedService == null && transactionReceipt == null && selectedTab !in setOf("Notifications", "KYC", "Beneficiaries", "EditProfile", "ChangePassword")) NavigationBar(containerColor = CardSurface) {
                     listOf("Home", "Wallet", "Services", "Profile").forEach { item ->
                         NavigationBarItem(
                             selected = selectedTab == item,
@@ -431,12 +450,29 @@ private fun WalletApp() {
                 }
                 else -> when (selectedTab) {
                     "Notifications" -> NotificationsScreen(onBack = { selectedTab = "Home" })
+                    "EditProfile" -> EditProfileScreen(
+                        token = authToken!!, fullName = currentUser ?: "", address = profileAddress,
+                        onBack = { selectedTab = "Profile" },
+                        onSaved = { profile -> currentUser = profile.fullName; profileEmail = profile.email; profilePhone = profile.phone; profileAddress = profile.address; selectedTab = "Profile" }
+                    )
+                    "ChangePassword" -> ChangePasswordScreen(
+                        token = authToken!!, onBack = { selectedTab = "Profile" },
+                        onPasswordChanged = {
+                            sessionStore.clear(); authToken = null; currentUser = null; profilePhoto = null
+                            profileEmail = ""; profilePhone = ""; profileAddress = ""; isDemoSession = false; balance = 0.0
+                            serverTransactions.clear(); transactions.clear(); selectedTab = "Home"
+                            sessionRestoreMessage = "Your password was changed successfully. Sign in again with your new password."
+                        }
+                    )
                     "KYC" -> KycScreen(token = authToken!!, onBack = { selectedTab = "Profile" })
                     "Beneficiaries" -> SavedBeneficiariesScreen(token = authToken!!, onBack = { selectedTab = "Profile" })
                     "Home" -> HomeScreen(
                         padding = padding,
                         balance = balance,
                         customerName = currentUser ?: "Customer",
+                        email = profileEmail, phone = profilePhone, address = profileAddress,
+                        onEditProfile = { selectedTab = "EditProfile" },
+                        onChangePassword = { selectedTab = "ChangePassword" },
                         profilePhoto = profilePhoto,
                         transactions = (serverTransactions + transactions).sortedByDescending { it.dateTime ?: "" },
                         isDemoSession = isDemoSession,
@@ -549,6 +585,74 @@ private fun WalletApp() {
                 }
             }
         }
+        }
+    }
+}
+
+
+@Composable
+private fun EditProfileScreen(token: String, fullName: String, address: String, onBack: () -> Unit, onSaved: (CustomerProfile) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var name by remember(fullName) { mutableStateOf(fullName) }
+    var addressText by remember(address) { mutableStateOf(address) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        TextButton(onClick = onBack) { Text("‹  Back to profile", color = Teal) }
+        Text("Edit profile", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("Update your personal details. Login email and phone number are protected and cannot be changed without a separate verification process.", color = Muted, fontSize = 12.sp)
+        OutlinedTextField(value = name, onValueChange = { name = it.take(100); error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Full name") }, singleLine = true)
+        OutlinedTextField(value = addressText, onValueChange = { addressText = it.take(300); error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Home address") }, minLines = 2)
+        error?.let { Text(it, color = Color(0xFFFFB4B4), fontSize = 12.sp) }
+        message?.let { Text(it, color = Success, fontSize = 12.sp) }
+        Button(onClick = {
+            if (name.trim().length < 2) { error = "Enter your full name."; return@Button }
+            saving = true; error = null; message = null
+            scope.launch {
+                try { val profile = WalletApi.updateCustomerProfile(token, name, addressText); message = "Profile updated successfully."; onSaved(profile) }
+                catch (failure: Exception) { error = failure.message ?: "Your profile could not be updated." }
+                finally { saving = false }
+            }
+        }, enabled = !saving, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Teal)) {
+            Text(if (saving) "Saving…" else "Save changes", color = Color.White)
+        }
+    }
+}
+
+@Composable
+private fun ChangePasswordScreen(token: String, onBack: () -> Unit, onPasswordChanged: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var currentPassword by remember { mutableStateOf("") }
+    var newPassword by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var showCurrent by remember { mutableStateOf(false) }
+    var showNew by remember { mutableStateOf(false) }
+    var showConfirm by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        TextButton(onClick = onBack) { Text("‹  Back to profile", color = Teal) }
+        Text("Change password", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("Use at least 10 characters with letters and numbers. Changing your password signs out all active sessions, including this device.", color = Muted, fontSize = 12.sp)
+        OutlinedTextField(value = currentPassword, onValueChange = { currentPassword = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Current password") }, singleLine = true, visualTransformation = if (showCurrent) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { showCurrent = !showCurrent }) { Text(if (showCurrent) "Hide" else "Show") } })
+        OutlinedTextField(value = newPassword, onValueChange = { newPassword = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("New password") }, singleLine = true, visualTransformation = if (showNew) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { showNew = !showNew }) { Text(if (showNew) "Hide" else "Show") } })
+        OutlinedTextField(value = confirmPassword, onValueChange = { confirmPassword = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Confirm new password") }, singleLine = true, visualTransformation = if (showConfirm) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { showConfirm = !showConfirm }) { Text(if (showConfirm) "Hide" else "Show") } })
+        error?.let { Text(it, color = Color(0xFFFFB4B4), fontSize = 12.sp) }
+        Button(onClick = {
+            when {
+                currentPassword.isBlank() -> error = "Enter your current password."
+                newPassword.length < 10 || newPassword.none(Char::isLetter) || newPassword.none(Char::isDigit) -> error = "Use at least 10 characters with letters and numbers."
+                newPassword != confirmPassword -> error = "The new passwords do not match."
+                newPassword == currentPassword -> error = "Choose a password different from your current password."
+                else -> { saving = true; error = null; scope.launch {
+                    try { WalletApi.changePassword(token, currentPassword, newPassword); onPasswordChanged() }
+                    catch (failure: Exception) { error = failure.message ?: "Your password could not be changed." }
+                    finally { saving = false }
+                } }
+            }
+        }, enabled = !saving, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Teal)) {
+            Text(if (saving) "Updating password…" else "Update password", color = Color.White)
         }
     }
 }
@@ -823,6 +927,11 @@ private fun HomeScreen(
     padding: PaddingValues,
     balance: Double,
     customerName: String,
+    email: String,
+    phone: String,
+    address: String,
+    onEditProfile: () -> Unit,
+    onChangePassword: () -> Unit,
     profilePhoto: ImageBitmap?,
     transactions: List<WalletTransaction>,
     isDemoSession: Boolean,
@@ -1517,7 +1626,11 @@ private fun ProfileScreen(
             shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
                 ReceiptDetailRow("Account name", customerName)
+                ReceiptDetailRow("Email address", email.ifBlank { "Not available" })
+                ReceiptDetailRow("Phone number", phone.ifBlank { "Not available" })
+                ReceiptDetailRow("Address", address.ifBlank { "Not added" })
                 ReceiptDetailRow("Wallet type", if (customerName == "Demo customer") "Demo wallet" else "Digital wallet")
+                OutlinedButton(onClick = onEditProfile, modifier = Modifier.fillMaxWidth()) { Text("Edit profile") }
             }
         }
         Text("SECURITY & SUPPORT", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -1525,7 +1638,8 @@ private fun ProfileScreen(
             shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Secure sign-in", color = Ink, fontWeight = FontWeight.SemiBold)
-                Text("Your account sign-in is protected.", color = Muted, fontSize = 12.sp)
+                Text("Change your password and protect access to your wallet.", color = Muted, fontSize = 12.sp)
+                OutlinedButton(onClick = onChangePassword, modifier = Modifier.fillMaxWidth()) { Text("Change password") }
                 androidx.compose.material3.HorizontalDivider(color = OutlineColor)
                 Text("Wallet services", color = Ink, fontWeight = FontWeight.SemiBold)
                 Text("Transfers, withdrawals and bill services are currently simulations. Paystack deposits use test mode.",
