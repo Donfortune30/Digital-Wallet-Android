@@ -404,6 +404,7 @@ private fun WalletApp() {
                     }
                 },
                 onUsePassword = {
+                    authToken?.let { token -> scope.launch { runCatching { WalletApi.revokeCurrentDeviceSession(token) } } }
                     sessionStore.clear()
                     authToken = null
                     currentUser = null
@@ -661,6 +662,7 @@ private fun WalletApp() {
                         kycEnabled = !isDemoSession,
                         onOpenBeneficiaries = { if (!isDemoSession) selectedTab = "Beneficiaries" },
                         onLogout = {
+                            authToken?.takeUnless { isDemoSession }?.let { token -> scope.launch { runCatching { WalletApi.revokeCurrentDeviceSession(token) } } }
                             sessionStore.clear()
                             authToken = null
                             currentUser = null
