@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -75,7 +77,7 @@ fun PaystackDepositScreen(
     var isLoading by remember { mutableStateOf(false) }
 
     Column(
-        modifier = Modifier.fillMaxSize().background(Color(0xFF071426)).padding(horizontal = 20.dp, vertical = 18.dp),
+        modifier = Modifier.fillMaxSize().background(Color(0xFF071426)).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         TextButton(onClick = onBack) { Text("‹  Back to MarkPay", color = Color(0xFFFF8A00)) }
@@ -113,7 +115,7 @@ fun PaystackDepositScreen(
                     }
                 }
                 if (message.isNotBlank()) Text(message, color = Color(0xFFFFB4B4), fontSize = 12.sp)
-                Text("TEST MODE ONLY · Paystack processes this test payment; MARKPAY verifies and records the result.", color = Color(0xFF9AA9BC), fontSize = 11.sp)
+                Text("TEST MODE ONLY · Paystack processes this test payment; MARKPAY verifies and records the result.", color = Color(0xFF9AA9BC), fontSize = 13.sp)
             }
         }
         Button(
