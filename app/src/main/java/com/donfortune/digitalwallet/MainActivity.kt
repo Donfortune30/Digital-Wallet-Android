@@ -12,6 +12,7 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileOutputStream
+import java.io.ByteArrayOutputStream
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -34,6 +35,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -345,7 +348,7 @@ private fun WalletApp() {
         Scaffold(
             containerColor = Canvas,
             bottomBar = {
-                if (selectedService == null && transactionReceipt == null && selectedTab != "Notifications") NavigationBar(containerColor = CardSurface) {
+                if (selectedService == null && transactionReceipt == null && selectedTab !in setOf("Notifications", "KYC")) NavigationBar(containerColor = CardSurface) {
                     listOf("Home", "Wallet", "Services", "Profile").forEach { item ->
                         NavigationBarItem(
                             selected = selectedTab == item,
@@ -427,6 +430,7 @@ private fun WalletApp() {
                 }
                 else -> when (selectedTab) {
                     "Notifications" -> NotificationsScreen(onBack = { selectedTab = "Home" })
+                    "KYC" -> KycScreen(token = authToken!!, onBack = { selectedTab = "Profile" })
                     "Home" -> HomeScreen(
                         padding = padding,
                         balance = balance,
@@ -524,6 +528,8 @@ private fun WalletApp() {
                                 }
                             }
                         },
+                        kycEnabled = !isDemoSession,
+                        onOpenKyc = { if (!isDemoSession) selectedTab = "KYC" },
                         onLogout = {
                             sessionStore.clear()
                             authToken = null
@@ -1402,6 +1408,8 @@ private fun ProfileScreen(
     photoMessage: String?,
     onPhotoSelected: (ByteArray, String) -> Unit,
     onRemovePhoto: () -> Unit,
+    kycEnabled: Boolean,
+    onOpenKyc: () -> Unit,
     onLogout: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1474,6 +1482,20 @@ private fun ProfileScreen(
             Text(message, color = if (message.contains("updated") || message.contains("removed")) Success else Color(0xFFFFB4B4),
                 fontSize = 12.sp)
         }
+        Text("IDENTITY VERIFICATION", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+            shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("Verify your identity", color = Ink, fontWeight = FontWeight.SemiBold)
+                Text("Submit a valid identity document for secure manual review. Uploading a document does not automatically verify your account.",
+                    color = Muted, fontSize = 12.sp)
+                Button(onClick = onOpenKyc, enabled = kycEnabled, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Teal)) {
+                    Text("Open identity verification", color = Color.White)
+                }
+                if (!kycEnabled) Text("Identity verification is available after you sign in to a customer account.", color = Muted, fontSize = 11.sp)
+            }
+        }
         Text("ACCOUNT INFORMATION", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
             shape = RoundedCornerShape(16.dp)) {
@@ -1500,6 +1522,215 @@ private fun ProfileScreen(
         }
         Text("MARKPAY · Your wallet, simply managed", modifier = Modifier.fillMaxWidth(),
             color = Muted, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun KycScreen(token: String, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val documentTypes = listOf(
+        "national_id" to "National ID",
+        "passport" to "International passport",
+        "drivers_license" to "Driver's licence",
+        "voters_card" to "Voter's card"
+    )
+    var selectedType by remember { mutableStateOf("national_id") }
+    var typeMenuExpanded by remember { mutableStateOf(false) }
+    var selectedDocument by remember { mutableStateOf<ByteArray?>(null) }
+    var selectedMime by remember { mutableStateOf<String?>(null) }
+    var submissions by remember { mutableStateOf<List<KycSubmission>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var uploading by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var successMessage by remember { mutableStateOf<String?>(null) }
+
+    suspend fun refreshStatus() {
+        loading = true
+        errorMessage = null
+        try {
+            submissions = WalletApi.getKycSubmissions(token)
+        } catch (error: Exception) {
+            errorMessage = error.message ?: "Your identity verification status could not be loaded."
+        } finally {
+            loading = false
+        }
+    }
+
+    LaunchedEffect(token) { refreshStatus() }
+
+    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try {
+                val mime = context.contentResolver.getType(uri)?.lowercase(Locale.ROOT)
+                if (mime !in setOf("application/pdf", "image/jpeg", "image/png", "image/webp")) {
+                    errorMessage = "Choose a PDF, JPEG, PNG or WebP identity document."
+                    selectedDocument = null
+                    selectedMime = null
+                } else {
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                        val output = ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        var total = 0
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            if (total > 5 * 1024 * 1024) break
+                            output.write(buffer, 0, count)
+                        }
+                        if (total > 5 * 1024 * 1024) null else output.toByteArray()
+                    }
+                    if (bytes == null || bytes.isEmpty()) {
+                        errorMessage = "The selected document is empty, unavailable or larger than 5 MB."
+                        selectedDocument = null
+                        selectedMime = null
+                    } else {
+                        selectedDocument = bytes
+                        selectedMime = mime
+                        errorMessage = null
+                        successMessage = null
+                    }
+                }
+            } catch (_: Exception) {
+                errorMessage = "The selected document could not be opened. Please choose it again."
+                selectedDocument = null
+                selectedMime = null
+            }
+        }
+    }
+
+    val latest = submissions.firstOrNull()
+    val hasPending = latest?.status == "pending"
+    val alreadyApproved = latest?.status == "approved"
+    val selectedTypeLabel = documentTypes.first { it.first == selectedType }.second
+
+    Column(
+        Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        TextButton(onClick = onBack) { Text("‹  Back to profile", color = Teal) }
+        Text("Identity verification", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("Submit your own identity document for review by an authorized administrator.",
+            color = Muted, fontSize = 13.sp)
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+            shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("Your documents are encrypted before secure storage.", color = Ink, fontWeight = FontWeight.SemiBold)
+                Text("Accepted formats: PDF, JPEG, PNG and WebP. Maximum size: 5 MB. Only submit a document belonging to you. A submission is not an approval or a verified badge.",
+                    color = Muted, fontSize = 11.sp)
+            }
+        }
+        Text("DOCUMENT TYPE", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        OutlinedButton(onClick = { typeMenuExpanded = true }, enabled = !uploading && !hasPending && !alreadyApproved,
+            modifier = Modifier.fillMaxWidth()) {
+            Text(selectedTypeLabel, color = Ink)
+        }
+        DropdownMenu(expanded = typeMenuExpanded, onDismissRequest = { typeMenuExpanded = false }) {
+            documentTypes.forEach { (value, label) ->
+                DropdownMenuItem(text = { Text(label) }, onClick = {
+                    selectedType = value
+                    typeMenuExpanded = false
+                })
+            }
+        }
+        if (!hasPending && !alreadyApproved) {
+            OutlinedButton(onClick = {
+                documentPicker.launch(arrayOf("application/pdf", "image/jpeg", "image/png", "image/webp"))
+            }, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
+                Text(if (selectedDocument == null) "Choose identity document" else "Choose a different document", color = Ink)
+            }
+            if (selectedDocument != null) {
+                Text("Document selected · ${selectedMime ?: "Unknown format"} · ${selectedDocument!!.size / 1024} KB",
+                    color = Success, fontSize = 12.sp)
+                Button(onClick = {
+                    val bytes = selectedDocument
+                    val mime = selectedMime
+                    if (bytes != null && mime != null) {
+                        scope.launch {
+                            uploading = true
+                            errorMessage = null
+                            successMessage = null
+                            try {
+                                WalletApi.uploadKycDocument(token, selectedType, mime, bytes)
+                                selectedDocument = null
+                                selectedMime = null
+                                successMessage = "Your document was received securely and is awaiting manual review."
+                                refreshStatus()
+                            } catch (error: Exception) {
+                                errorMessage = error.message ?: "Your document could not be submitted."
+                            } finally {
+                                uploading = false
+                            }
+                        }
+                    }
+                }, enabled = !uploading, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Teal)) {
+                    Text(if (uploading) "Submitting securely…" else "Submit for review", color = Color.White)
+                }
+            }
+        }
+        if (hasPending) {
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF3B3424)),
+                shape = RoundedCornerShape(14.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("Under review", color = Color(0xFFFFD18A), fontWeight = FontWeight.Bold)
+                    Text("Your latest document is awaiting an administrator's decision. You cannot submit another document while this review is pending.",
+                        color = Muted, fontSize = 12.sp)
+                }
+            }
+        } else if (alreadyApproved) {
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF123B35)),
+                shape = RoundedCornerShape(14.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("Identity approved", color = Success, fontWeight = FontWeight.Bold)
+                    Text("An authorized administrator has approved your latest identity submission.",
+                        color = Muted, fontSize = 12.sp)
+                }
+            }
+        }
+        successMessage?.let { Text(it, color = Success, fontSize = 12.sp) }
+        errorMessage?.let { Text(it, color = Color(0xFFFFB4B4), fontSize = 12.sp) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("SUBMISSION HISTORY", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            TextButton(onClick = { scope.launch { refreshStatus() } }, enabled = !loading && !uploading) {
+                Text(if (loading) "Loading…" else "Refresh", color = Teal)
+            }
+        }
+        if (loading && submissions.isEmpty()) {
+            Text("Loading your verification status…", color = Muted, fontSize = 12.sp)
+        } else if (submissions.isEmpty()) {
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+                shape = RoundedCornerShape(14.dp)) {
+                Text("No identity document submitted yet.", modifier = Modifier.padding(15.dp), color = Muted, fontSize = 12.sp)
+            }
+        } else submissions.forEach { submission ->
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+                shape = RoundedCornerShape(14.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(documentTypes.firstOrNull { it.first == submission.documentType }?.second ?: "Identity document",
+                        color = Ink, fontWeight = FontWeight.SemiBold)
+                    Text("Status: ${submission.status.replaceFirstChar { it.uppercase() }}",
+                        color = when (submission.status) {
+                            "approved" -> Success
+                            "rejected" -> Color(0xFFFFB4B4)
+                            else -> Color(0xFFFFD18A)
+                        }, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text("Submitted: ${submission.submittedAt.replace('T', ' ').take(16)}",
+                        color = Muted, fontSize = 11.sp)
+                    if (submission.reviewedAt != null) Text("Reviewed: ${submission.reviewedAt.replace('T', ' ').take(16)}",
+                        color = Muted, fontSize = 11.sp)
+                    if (submission.reviewNote != null) {
+                        Text(if (submission.status == "rejected") "Administrator feedback" else "Review note",
+                            color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+                        Text(submission.reviewNote, color = Muted, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+        Text("Your identity status changes only after an authorized administrator reviews your document.",
+            color = Muted, fontSize = 11.sp)
     }
 }
 
