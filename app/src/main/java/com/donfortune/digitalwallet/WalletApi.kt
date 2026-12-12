@@ -104,6 +104,13 @@ object WalletApi {
         return response.optInt("revokedCount", 0)
     }
 
+    suspend fun revokeCurrentDeviceSession(token: String) {
+        val response = request(path = "/v1/me/sessions/current/revoke", method = "POST", token = token)
+        if (!response.optBoolean("success") || !response.optBoolean("revoked")) {
+            throw IllegalStateException("The current device session could not be signed out.")
+        }
+    }
+
     suspend fun getCustomerProfile(token: String): CustomerProfile {
         val profile = request(path = "/v1/me/profile", token = token).optJSONObject("profile")
             ?: throw IllegalStateException("Your profile could not be loaded.")
