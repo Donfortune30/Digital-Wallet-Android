@@ -718,10 +718,14 @@ private fun TransactionPinScreen(token: String, onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(13.dp)) {
         TextButton(onClick = onBack) { Text("‹  Back to profile", color = Teal) }
         Text("Transaction PIN", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        if (loading && status == null) {
-            Text("Loading security status…", color = Muted, fontSize = 12.sp)
+        if (status == null) {
+            Text(if (loading) "Loading security status…" else error ?: "Transaction PIN status is unavailable.",
+                color = if (loading) Muted else Color(0xFFFFB4B4), fontSize = 12.sp)
+            if (!loading) TextButton(onClick = { scope.launch { refreshStatus() } }) {
+                Text("Try again", color = Teal)
+            }
         } else {
-            val isSet = status?.isSet == true
+            val isSet = status.isSet
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
                 shape = RoundedCornerShape(15.dp)) {
                 Row(Modifier.fillMaxWidth().padding(15.dp), horizontalArrangement = Arrangement.SpaceBetween,
@@ -753,7 +757,7 @@ private fun TransactionPinScreen(token: String, onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(), label = { Text("Confirm new PIN") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 visualTransformation = PasswordVisualTransformation())
-            if (isSet && !status!!.isLocked) {
+            if (isSet && !status.isLocked) {
                 TextButton(onClick = { resetWithPassword = !resetWithPassword; error = null; currentPassword = ""; currentPin = "" }) {
                     Text(if (resetWithPassword) "Use current PIN" else "Forgot PIN? Reset with account password", color = Teal)
                 }
