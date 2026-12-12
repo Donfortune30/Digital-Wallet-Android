@@ -404,6 +404,7 @@ private fun WalletApp() {
                     }
                 },
                 onUsePassword = {
+                    authToken?.let { token -> scope.launch { runCatching { WalletApi.revokeCurrentDeviceSession(token) } } }
                     sessionStore.clear()
                     authToken = null
                     currentUser = null
@@ -423,7 +424,7 @@ private fun WalletApp() {
         Scaffold(
             containerColor = Canvas,
             bottomBar = {
-                if (selectedService == null && transactionReceipt == null && selectedTab !in setOf("Notifications", "KYC", "Beneficiaries", "EditProfile", "ChangePassword", "TransactionPIN", "AccountUpgrade")) NavigationBar(containerColor = CardSurface) {
+                if (selectedService == null && transactionReceipt == null && selectedTab !in setOf("Notifications", "KYC", "Beneficiaries", "EditProfile", "ChangePassword", "TransactionPIN", "AccountUpgrade", "DeviceSessions")) NavigationBar(containerColor = CardSurface) {
                     listOf("Home", "Wallet", "Services", "Profile").forEach { item ->
                         NavigationBarItem(
                             selected = selectedTab == item,
@@ -504,6 +505,7 @@ private fun WalletApp() {
                     }
                 }
                 else -> when (selectedTab) {
+                    "DeviceSessions" -> DeviceSessionsScreen(token = authToken!!, onBack = { selectedTab = "Profile" })
                     "HelpCenter" -> HelpCenterScreen(onBack = { selectedTab = "Profile" })
                     "Notifications" -> NotificationsScreen(onBack = { selectedTab = "Home" })
                     "AccountUpgrade" -> AccountUpgradeScreen(
@@ -618,6 +620,7 @@ private fun WalletApp() {
                             }
                         },
                         onManageTransactionPin = { selectedTab = "TransactionPIN" },
+                        onOpenSessions = { if (!isDemoSession) selectedTab = "DeviceSessions" },
                         onOpenAccountUpgrade = { selectedTab = "AccountUpgrade" },
                         profilePhoto = profilePhoto,
                         photoLoading = profilePhotoLoading,
@@ -659,6 +662,7 @@ private fun WalletApp() {
                         kycEnabled = !isDemoSession,
                         onOpenBeneficiaries = { if (!isDemoSession) selectedTab = "Beneficiaries" },
                         onLogout = {
+                            authToken?.takeUnless { isDemoSession }?.let { token -> scope.launch { runCatching { WalletApi.revokeCurrentDeviceSession(token) } } }
                             sessionStore.clear()
                             authToken = null
                             currentUser = null
@@ -1882,6 +1886,7 @@ private fun ProfileScreen(
     biometricEnabled: Boolean,
     onToggleBiometric: () -> Unit,
     onManageTransactionPin: () -> Unit,
+    onOpenSessions: () -> Unit,
     onOpenAccountUpgrade: () -> Unit,
     kycEnabled: Boolean,
     profilePhoto: ImageBitmap?,
@@ -2012,6 +2017,9 @@ private fun ProfileScreen(
                 if (kycEnabled) {
                     OutlinedButton(onClick = onManageTransactionPin, modifier = Modifier.fillMaxWidth()) {
                         Text("Transaction PIN")
+                    }
+                    OutlinedButton(onClick = onOpenSessions, modifier = Modifier.fillMaxWidth()) {
+                        Text("Manage signed-in devices")
                     }
                     OutlinedButton(onClick = onChangePassword, modifier = Modifier.fillMaxWidth()) {
                         Text("Change password")
