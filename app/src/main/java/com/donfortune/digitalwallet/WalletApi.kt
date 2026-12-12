@@ -22,6 +22,14 @@ data class CustomerProfile(val fullName: String, val email: String, val phone: S
 
 class WalletApiException(message: String, val statusCode: Int) : IllegalStateException(message)
 
+data class BillPaymentReadiness(
+    val provider: String,
+    val providerActivationConfirmed: Boolean,
+    val financialPartnerApproved: Boolean,
+    val liveVendingEnabled: Boolean,
+    val status: String,
+    val message: String
+)
 data class PaystackCheckout(val reference: String, val authorizationUrl: String)
 data class BankOption(val name: String, val code: String)
 data class ResolvedBankAccount(val accountName: String, val verifiedAt: String)
@@ -49,6 +57,18 @@ data class ApiTransaction(
 
 object WalletApi {
     private const val BASE_URL = "https://digital-wallet-api-0qch.onrender.com"
+
+    suspend fun getBillPaymentReadiness(token: String): BillPaymentReadiness {
+        val response = request(path = "/v1/bill-payments/readiness", token = token)
+        return BillPaymentReadiness(
+            provider = response.optString("provider", "monnify"),
+            providerActivationConfirmed = response.optBoolean("providerActivationConfirmed"),
+            financialPartnerApproved = response.optBoolean("financialPartnerApproved"),
+            liveVendingEnabled = response.optBoolean("liveVendingEnabled"),
+            status = response.optString("status", "preparation"),
+            message = response.optString("message", "Bill payments are being prepared.")
+        )
+    }
 
     suspend fun register(fullName: String, email: String, phone: String, password: String): AuthSession =
         request(
