@@ -912,7 +912,7 @@ private fun TransactionReceiptScreen(
                     clipData = android.content.ClipData.newUri(context.contentResolver, "MarkPay receipt", receiptUri)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                context.startActivity(Intent.createChooser(intent, "Share Markcom receipt"))
+                context.startActivity(Intent.createChooser(intent, "Share MarkPay receipt"))
             },
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = Teal)
