@@ -1563,7 +1563,7 @@ private fun KycScreen(token: String, onBack: () -> Unit) {
         if (uri != null) {
             try {
                 val mime = context.contentResolver.getType(uri)?.lowercase(Locale.ROOT)
-                if (mime !in setOf("application/pdf", "image/jpeg", "image/png", "image/webp")) {
+                if (mime == null || mime !in setOf("application/pdf", "image/jpeg", "image/png", "image/webp")) {
                     errorMessage = "Choose a PDF, JPEG, PNG or WebP identity document."
                     selectedDocument = null
                     selectedMime = null
