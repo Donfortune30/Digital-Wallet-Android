@@ -13,7 +13,7 @@ import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileOutputStream
 import java.io.ByteArrayOutputStream
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
@@ -147,7 +147,7 @@ private val walletServices = listOf(
     WalletService("Withdraw", "⇩", "Withdraw funds", "10-digit account number"),
 )
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(7, 20, 38)
@@ -221,6 +221,8 @@ private fun WalletApp() {
     var kycInitialType by remember { mutableStateOf("national_id") }
     var authToken by remember { mutableStateOf<String?>(null) }
     var isDemoSession by remember { mutableStateOf(false) }
+    var biometricEnabled by remember { mutableStateOf(BiometricSecurityStore.isEnabled(context)) }
+    var biometricLocked by remember { mutableStateOf(false) }
     var transactionReceipt by remember { mutableStateOf<TransactionReceipt?>(null) }
     var isRestoringSession by remember { mutableStateOf(true) }
     var sessionRestoreMessage by remember { mutableStateOf<String?>(null) }
@@ -252,7 +254,10 @@ private fun WalletApp() {
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_STOP -> sessionStore.markBackgrounded()
+                Lifecycle.Event.ON_STOP -> {
+                    sessionStore.markBackgrounded()
+                    if (BiometricSecurityStore.isEnabled(context) && authToken != null) biometricLocked = true
+                }
                 Lifecycle.Event.ON_START -> {
                     if (initialRestoreComplete && sessionStore.resumeFromBackground()) {
                         expireSession.value.invoke()
@@ -270,6 +275,7 @@ private fun WalletApp() {
         if (expiredWhileClosed) sessionStore.clear()
         val savedSession = if (expiredWhileClosed) null else sessionStore.load()
         if (savedSession != null) {
+            if (BiometricSecurityStore.isEnabled(context)) biometricLocked = true
             try {
                 val restoredBalance = WalletApi.getWalletBalance(savedSession.token)
                 authToken = savedSession.token
@@ -389,6 +395,17 @@ private fun WalletApp() {
                     balance = 125000.0
                 }
             )
+        } else if (biometricLocked) {
+            BiometricLockScreen(onUnlock = {
+                val activity = context as? FragmentActivity
+                if (activity != null && BiometricSecurityStore.canAuthenticate(context)) {
+                    authenticateForMarkPay(activity) { success -> if (success) biometricLocked = false }
+                } else {
+                    biometricLocked = false
+                    BiometricSecurityStore.setEnabled(context, false)
+                    biometricEnabled = false
+                }
+            })
         } else {
         Scaffold(
             containerColor = Canvas,
@@ -572,6 +589,19 @@ private fun WalletApp() {
                         accountTier = accountTier, accountStatus = accountStatus, accountStatusLoaded = accountStatusLoaded,
                         onEditProfile = { selectedTab = "EditProfile" },
                         onChangePassword = { selectedTab = "ChangePassword" },
+                        biometricEnabled = biometricEnabled,
+                        onToggleBiometric = {
+                            val activity = context as? FragmentActivity
+                            if (activity != null && BiometricSecurityStore.canAuthenticate(context)) {
+                                authenticateForMarkPay(activity) { success ->
+                                    if (success) {
+                                        val enabled = !biometricEnabled
+                                        BiometricSecurityStore.setEnabled(context, enabled)
+                                        biometricEnabled = enabled
+                                    }
+                                }
+                            }
+                        },
                         onManageTransactionPin = { selectedTab = "TransactionPIN" },
                         onOpenAccountUpgrade = { selectedTab = "AccountUpgrade" },
                         profilePhoto = profilePhoto,
@@ -1833,6 +1863,8 @@ private fun ProfileScreen(
     accountStatusLoaded: Boolean,
     onEditProfile: () -> Unit,
     onChangePassword: () -> Unit,
+    biometricEnabled: Boolean,
+    onToggleBiometric: () -> Unit,
     onManageTransactionPin: () -> Unit,
     onOpenAccountUpgrade: () -> Unit,
     kycEnabled: Boolean,
@@ -1965,6 +1997,10 @@ private fun ProfileScreen(
                     OutlinedButton(onClick = onChangePassword, modifier = Modifier.fillMaxWidth()) {
                         Text("Change password")
                     }
+                    OutlinedButton(onClick = onToggleBiometric, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (biometricEnabled) "Turn off biometric app lock" else "Enable biometric app lock")
+                    }
+                    Text(if (biometricEnabled) "Your wallet locks when you leave the app. Fingerprint, face or device screen lock is required to reopen it." else "Protect your wallet with fingerprint, face or your device screen lock.", color = Muted, fontSize = 12.sp)
                 }
             }
         }
