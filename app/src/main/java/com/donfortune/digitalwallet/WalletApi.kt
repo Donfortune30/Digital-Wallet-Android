@@ -11,7 +11,8 @@ data class AuthSession(
     val fullName: String
 )
 
-data class CustomerProfile(val fullName: String, val email: String, val phone: String, val address: String)
+data class CustomerProfile(val fullName: String, val email: String, val phone: String, val address: String,
+    val accountTier: Int, val accountStatus: String, val latestKycStatus: String)
 
 class WalletApiException(message: String, val statusCode: Int) : IllegalStateException(message)
 
@@ -19,6 +20,7 @@ data class PaystackCheckout(val reference: String, val authorizationUrl: String)
 data class BankOption(val name: String, val code: String)
 data class ResolvedBankAccount(val accountName: String, val verifiedAt: String)
 data class SavedBeneficiary(val id: String, val bankName: String, val accountName: String, val maskedAccountNumber: String, val createdAt: String)
+data class TransactionPinStatus(val isSet: Boolean, val isLocked: Boolean)
 data class KycSubmission(
     val id: String,
     val documentType: String,
@@ -61,7 +63,9 @@ object WalletApi {
         val profile = request(path = "/v1/me/profile", token = token).optJSONObject("profile")
             ?: throw IllegalStateException("Your profile could not be loaded.")
         return CustomerProfile(profile.optString("full_name"), profile.optString("email"),
-            profile.optString("phone"), profile.optString("address").takeUnless { it == "null" }.orEmpty())
+            profile.optString("phone"), profile.optString("address").takeUnless { it == "null" }.orEmpty(),
+            profile.optInt("account_tier", 1).coerceIn(1, 3), profile.optString("account_status", "active"),
+            profile.optString("latest_kyc_status", "not_submitted").takeUnless { it == "null" } ?: "not_submitted")
     }
 
     suspend fun updateCustomerProfile(token: String, fullName: String, address: String): CustomerProfile {
@@ -69,7 +73,44 @@ object WalletApi {
             body = JSONObject().put("fullName", fullName.trim()).put("address", address.trim()), token = token)
             .optJSONObject("profile") ?: throw IllegalStateException("The server did not confirm your profile update.")
         return CustomerProfile(profile.optString("full_name"), profile.optString("email"),
-            profile.optString("phone"), profile.optString("address").takeUnless { it == "null" }.orEmpty())
+            profile.optString("phone"), profile.optString("address").takeUnless { it == "null" }.orEmpty(),
+            profile.optInt("account_tier", 1).coerceIn(1, 3), profile.optString("account_status", "active"),
+            profile.optString("latest_kyc_status", "not_submitted").takeUnless { it == "null" } ?: "not_submitted")
+    }
+
+    suspend fun getTransactionPinStatus(token: String): TransactionPinStatus {
+        val response = request(path = "/v1/me/transaction-pin/status", token = token)
+        return TransactionPinStatus(response.optBoolean("isSet"), response.optBoolean("isLocked"))
+    }
+
+    suspend fun createTransactionPin(token: String, currentPassword: String, pin: String) {
+        val response = request(path = "/v1/me/transaction-pin", method = "POST",
+            body = JSONObject().put("currentPassword", currentPassword).put("pin", pin), token = token)
+        if (!response.optBoolean("success") || !response.optBoolean("isSet")) {
+            throw IllegalStateException("The server did not confirm your transaction PIN.")
+        }
+    }
+
+    suspend fun changeTransactionPin(token: String, currentPin: String, newPin: String) {
+        val response = request(path = "/v1/me/transaction-pin", method = "PUT",
+            body = JSONObject().put("currentPin", currentPin).put("newPin", newPin), token = token)
+        if (!response.optBoolean("success") || !response.optBoolean("isSet")) {
+            throw IllegalStateException("The server did not confirm your transaction PIN update.")
+        }
+    }
+
+    suspend fun resetTransactionPin(token: String, currentPassword: String, newPin: String) {
+        val response = request(path = "/v1/me/transaction-pin/reset", method = "POST",
+            body = JSONObject().put("currentPassword", currentPassword).put("newPin", newPin), token = token)
+        if (!response.optBoolean("success") || !response.optBoolean("isSet")) {
+            throw IllegalStateException("The server did not confirm your transaction PIN reset.")
+        }
+    }
+
+    suspend fun verifyTransactionPin(token: String, pin: String) {
+        val response = request(path = "/v1/me/transaction-pin/verify", method = "POST",
+            body = JSONObject().put("pin", pin), token = token)
+        if (!response.optBoolean("verified")) throw IllegalStateException("Transaction PIN verification failed.")
     }
 
     suspend fun changePassword(token: String, currentPassword: String, newPassword: String) {
@@ -264,7 +305,7 @@ object WalletApi {
     }
 
     suspend fun uploadKycDocument(token: String, documentType: String, mimeType: String, document: ByteArray) {
-        val allowedTypes = setOf("national_id", "passport", "drivers_license", "voters_card")
+        val allowedTypes = setOf("national_id", "passport", "drivers_license", "voters_card", "proof_of_address")
         val allowedMimes = setOf("application/pdf", "image/jpeg", "image/png", "image/webp")
         if (documentType !in allowedTypes || mimeType !in allowedMimes || document.isEmpty() || document.size > 5 * 1024 * 1024) {
             throw IllegalArgumentException("Choose a valid PDF or image up to 5 MB.")
