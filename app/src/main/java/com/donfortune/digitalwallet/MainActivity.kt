@@ -3,6 +3,7 @@ package com.donfortune.digitalwallet
 import android.content.Intent
 import android.os.Bundle
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -12,7 +13,10 @@ import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileOutputStream
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -79,6 +83,9 @@ import kotlinx.coroutines.CancellationException
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -194,6 +201,9 @@ private fun WalletApp() {
         }
     }
     var currentUser by remember { mutableStateOf<String?>(null) }
+    var profilePhoto by remember { mutableStateOf<ImageBitmap?>(null) }
+    var profilePhotoLoading by remember { mutableStateOf(false) }
+    var profilePhotoMessage by remember { mutableStateOf<String?>(null) }
     var authToken by remember { mutableStateOf<String?>(null) }
     var isDemoSession by remember { mutableStateOf(false) }
     var transactionReceipt by remember { mutableStateOf<TransactionReceipt?>(null) }
@@ -259,6 +269,24 @@ private fun WalletApp() {
         }
         isRestoringSession = false
         initialRestoreComplete = true
+    }
+
+    LaunchedEffect(authToken, isDemoSession) {
+        val token = authToken
+        if (token == null || isDemoSession) {
+            profilePhoto = null
+            profilePhotoMessage = null
+        } else {
+            profilePhotoLoading = true
+            try {
+                val bytes = WalletApi.getProfilePhoto(token)
+                profilePhoto = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+            } catch (error: Exception) {
+                profilePhotoMessage = error.message ?: "Could not load your profile photo."
+            } finally {
+                profilePhotoLoading = false
+            }
+        }
     }
 
     MaterialTheme(
@@ -455,17 +483,59 @@ private fun WalletApp() {
                         }
                     )
                     "Services" -> PaymentServicesScreen(padding) { selectedService = it }
-                    else -> ProfileScreen(padding, currentUser ?: "Customer") {
-                        sessionStore.clear()
-                        authToken = null
-                        currentUser = null
-                        isDemoSession = false
-                        balance = 0.0
-                        serverTransactions.clear()
-                        transactions.clear()
-                        historyError = null
-                        selectedTab = "Home"
-                    }
+                    else -> ProfileScreen(
+                        padding = padding,
+                        customerName = currentUser ?: "Customer",
+                        profilePhoto = profilePhoto,
+                        photoLoading = profilePhotoLoading,
+                        photoMessage = profilePhotoMessage,
+                        onPhotoSelected = { bytes, mimeType ->
+                            authToken?.let { token ->
+                                scope.launch {
+                                    profilePhotoLoading = true
+                                    profilePhotoMessage = null
+                                    try {
+                                        WalletApi.uploadProfilePhoto(token, bytes, mimeType)
+                                        profilePhoto = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                                        profilePhotoMessage = "Your profile photo has been updated."
+                                    } catch (error: Exception) {
+                                        profilePhotoMessage = error.message ?: "Profile photo could not be uploaded."
+                                    } finally {
+                                        profilePhotoLoading = false
+                                    }
+                                }
+                            }
+                        },
+                        onRemovePhoto = {
+                            authToken?.let { token ->
+                                scope.launch {
+                                    profilePhotoLoading = true
+                                    profilePhotoMessage = null
+                                    try {
+                                        WalletApi.deleteProfilePhoto(token)
+                                        profilePhoto = null
+                                        profilePhotoMessage = "Your profile photo has been removed."
+                                    } catch (error: Exception) {
+                                        profilePhotoMessage = error.message ?: "Profile photo could not be removed."
+                                    } finally {
+                                        profilePhotoLoading = false
+                                    }
+                                }
+                            }
+                        },
+                        onLogout = {
+                            sessionStore.clear()
+                            authToken = null
+                            currentUser = null
+                            profilePhoto = null
+                            isDemoSession = false
+                            balance = 0.0
+                            serverTransactions.clear()
+                            transactions.clear()
+                            historyError = null
+                            selectedTab = "Home"
+                        }
+                    )
                 }
             }
         }
@@ -1313,8 +1383,38 @@ private fun ActivityScreen(
 private fun ProfileScreen(
     padding: PaddingValues,
     customerName: String,
+    profilePhoto: ImageBitmap?,
+    photoLoading: Boolean,
+    photoMessage: String?,
+    onPhotoSelected: (ByteArray, String) -> Unit,
+    onRemovePhoto: () -> Unit,
     onLogout: () -> Unit
 ) {
+    val context = LocalContext.current
+    var pickerError by remember { mutableStateOf<String?>(null) }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            try {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                val mime = when {
+                    bytes == null -> null
+                    bytes.size < 12 || bytes.size > 2 * 1024 * 1024 -> null
+                    bytes[0] == 0xff.toByte() && bytes[1] == 0xd8.toByte() && bytes[2] == 0xff.toByte() -> "image/jpeg"
+                    bytes.copyOfRange(0, 8).contentEquals(byteArrayOf(0x89.toByte(),0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a)) -> "image/png"
+                    String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" && String(bytes, 8, 4, Charsets.US_ASCII) == "WEBP" -> "image/webp"
+                    else -> null
+                }
+                if (bytes == null || mime == null) {
+                    pickerError = "Choose a valid JPEG, PNG or WebP image no larger than 2 MB."
+                } else {
+                    pickerError = null
+                    onPhotoSelected(bytes, mime)
+                }
+            } catch (_: Exception) {
+                pickerError = "The selected photo could not be opened."
+            }
+        }
+    }
     Column(
         modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 18.dp),
@@ -1326,9 +1426,14 @@ private fun ProfileScreen(
             colors = CardDefaults.cardColors(containerColor = Color(0xFF062543))) {
             Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Surface(Modifier.size(54.dp), shape = RoundedCornerShape(27.dp), color = KoboGreenContainer) {
+                Surface(Modifier.size(60.dp), shape = RoundedCornerShape(30.dp), color = KoboGreenContainer) {
                     androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
-                        Text(customerName.trim().take(1).uppercase(), color = Color(0xFFFFC94A), fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                        if (profilePhoto != null) {
+                            Image(bitmap = profilePhoto, contentDescription = "Profile photo",
+                                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        } else {
+                            Text(customerName.trim().take(1).uppercase(), color = Color(0xFFFFC94A), fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1336,6 +1441,24 @@ private fun ProfileScreen(
                     Text("Markcom Wallet customer", color = Color(0xFFB8C7D7), fontSize = 11.sp)
                 }
             }
+        }
+        OutlinedButton(
+            onClick = { photoPicker.launch("image/*") },
+            enabled = !photoLoading,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (photoLoading) "Updating photo…" else if (profilePhoto == null) "Add profile photo" else "Change profile photo")
+        }
+        if (profilePhoto != null) {
+            TextButton(onClick = onRemovePhoto, enabled = !photoLoading, modifier = Modifier.fillMaxWidth()) {
+                Text("Remove profile photo", color = Muted)
+            }
+        }
+        Text("JPEG, PNG or WebP · Maximum 2 MB. Only you can access your profile photo.",
+            color = Muted, fontSize = 11.sp)
+        (photoMessage ?: pickerError)?.let { message ->
+            Text(message, color = if (message.contains("updated") || message.contains("removed")) Success else Color(0xFFFFB4B4),
+                fontSize = 12.sp)
         }
         Text("ACCOUNT INFORMATION", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
