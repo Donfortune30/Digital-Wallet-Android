@@ -239,7 +239,7 @@ private fun WalletApp() {
             when (event) {
                 Lifecycle.Event.ON_STOP -> sessionStore.markBackgrounded()
                 Lifecycle.Event.ON_START -> {
-                    if (initialRestoreComplete && sessionStore.consumeExpiredBackground()) {
+                    if (initialRestoreComplete && sessionStore.resumeFromBackground()) {
                         expireSession.value.invoke()
                     }
                 }
@@ -251,7 +251,7 @@ private fun WalletApp() {
     }
 
     LaunchedEffect(Unit) {
-        val expiredWhileClosed = sessionStore.consumeExpiredBackground()
+        val expiredWhileClosed = sessionStore.resumeFromBackground()
         if (expiredWhileClosed) sessionStore.clear()
         val savedSession = if (expiredWhileClosed) null else sessionStore.load()
         if (savedSession != null) {
