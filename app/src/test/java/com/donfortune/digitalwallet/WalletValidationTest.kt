@@ -32,4 +32,18 @@ class WalletValidationTest {
         assertFalse(WalletValidation.isValidPhoneNumber("0801234567A"))
         assertFalse(WalletValidation.isValidPhoneNumber("06012345678"))
     }
+    @Test
+    fun sessionTimeoutDoesNotExpireBeforeFiveContinuousMinutes() {
+        val backgroundAt = 1_000_000L
+        assertFalse(SessionInactivityPolicy.isExpired(backgroundAt, backgroundAt + 299_999L))
+        assertTrue(SessionInactivityPolicy.isExpired(backgroundAt, backgroundAt + 300_000L))
+    }
+
+    @Test
+    fun sessionTimeoutIgnoresMissingOrInvalidBackgroundTimestamps() {
+        assertFalse(SessionInactivityPolicy.isExpired(0L, 900_000L))
+        assertFalse(SessionInactivityPolicy.isExpired(-1L, 900_000L))
+        assertFalse(SessionInactivityPolicy.isExpired(900_001L, 900_000L))
+    }
+
 }
