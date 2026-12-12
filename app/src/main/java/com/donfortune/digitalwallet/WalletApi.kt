@@ -16,6 +16,14 @@ class WalletApiException(message: String, val statusCode: Int) : IllegalStateExc
 data class PaystackCheckout(val reference: String, val authorizationUrl: String)
 data class BankOption(val name: String, val code: String)
 data class ResolvedBankAccount(val accountName: String, val verifiedAt: String)
+data class KycSubmission(
+    val id: String,
+    val documentType: String,
+    val status: String,
+    val submittedAt: String,
+    val reviewedAt: String?,
+    val reviewNote: String?
+)
 data class ApiTransaction(
     val reference: String,
     val amountKobo: Long,
@@ -161,6 +169,77 @@ object WalletApi {
             throw IllegalStateException("Cannot reach the wallet server. Check your internet connection.")
         } finally {
             connection.disconnect()
+        }
+    }
+
+    suspend fun getKycSubmissions(token: String): List<KycSubmission> {
+        val response = request(path = "/v1/me/kyc", token = token)
+        val items = response.optJSONArray("submissions")
+            ?: throw IllegalStateException("Your identity verification status is unavailable.")
+        return buildList {
+            for (index in 0 until items.length()) {
+                val item = items.optJSONObject(index) ?: continue
+                val id = item.optString("id")
+                val status = item.optString("status").lowercase()
+                if (id.isNotBlank() && status in setOf("pending", "approved", "rejected")) {
+                    add(KycSubmission(
+                        id = id,
+                        documentType = item.optString("document_type"),
+                        status = status,
+                        submittedAt = item.optString("submitted_at"),
+                        reviewedAt = item.optString("reviewed_at").takeUnless { it == "null" || it.isBlank() },
+                        reviewNote = item.optString("review_note").takeUnless { it == "null" || it.isBlank() }
+                    ))
+                }
+            }
+        }
+    }
+
+    suspend fun uploadKycDocument(token: String, documentType: String, mimeType: String, document: ByteArray) {
+        val allowedTypes = setOf("national_id", "passport", "drivers_license", "voters_card")
+        val allowedMimes = setOf("application/pdf", "image/jpeg", "image/png", "image/webp")
+        if (documentType !in allowedTypes || mimeType !in allowedMimes || document.isEmpty() || document.size > 5 * 1024 * 1024) {
+            throw IllegalArgumentException("Choose a valid PDF or image up to 5 MB.")
+        }
+        withContext(Dispatchers.IO) {
+            val connection = (URL(BASE_URL + "/v1/me/kyc").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 20_000
+                readTimeout = 30_000
+                doOutput = true
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Authorization", "Bearer $token")
+                setRequestProperty("Content-Type", mimeType)
+                setRequestProperty("X-KYC-Document-Type", documentType)
+            }
+            try {
+                connection.outputStream.use { it.write(document) }
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                val json = if (responseText.isBlank()) JSONObject() else JSONObject(responseText)
+                if (status !in 200..299) {
+                    val message = json.optString("error").ifBlank {
+                        when (status) {
+                            401 -> "Your session has expired. Please sign in again."
+                            409 -> "You already have an identity document awaiting review."
+                            413 -> "The selected document is larger than 5 MB."
+                            429 -> "Too many submissions. Please wait and try again."
+                            else -> "Your identity document could not be submitted ($status)."
+                        }
+                    }
+                    throw WalletApiException(message, status)
+                }
+                if (!json.optJSONObject("submission").let { it != null && it.optString("id").isNotBlank() }) {
+                    throw IllegalStateException("The server did not confirm receipt of your identity document.")
+                }
+            } catch (error: java.net.SocketTimeoutException) {
+                throw IllegalStateException("The secure upload took too long. Check your connection and refresh your status before retrying.")
+            } catch (error: java.net.UnknownHostException) {
+                throw IllegalStateException("Cannot reach the wallet server. Check your internet connection.")
+            } finally {
+                connection.disconnect()
+            }
         }
     }
 
