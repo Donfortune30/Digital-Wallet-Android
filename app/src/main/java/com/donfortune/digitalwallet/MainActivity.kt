@@ -230,6 +230,9 @@ private fun WalletApp() {
             sessionStore.clear()
             authToken = null
             currentUser = null
+            profilePhoto = null
+            profileEmail = ""; profilePhone = ""; profileAddress = ""
+            accountTier = 1; accountStatus = "active"; accountStatusLoaded = false; accountStatusLoading = false; latestKycStatus = "not_submitted"
             isDemoSession = false
             selectedTab = "Home"
             selectedService = null
@@ -489,7 +492,9 @@ private fun WalletApp() {
                         token = authToken!!, onBack = { selectedTab = "Profile" },
                         onPasswordChanged = {
                             sessionStore.clear(); authToken = null; currentUser = null; profilePhoto = null
-                            profileEmail = ""; profilePhone = ""; profileAddress = ""; isDemoSession = false; balance = 0.0
+                            profileEmail = ""; profilePhone = ""; profileAddress = ""
+                            accountTier = 1; accountStatus = "active"; accountStatusLoaded = false; accountStatusLoading = false; latestKycStatus = "not_submitted"
+                            isDemoSession = false; balance = 0.0
                             serverTransactions.clear(); transactions.clear(); selectedTab = "Home"
                             sessionRestoreMessage = "Your password was changed successfully. Sign in again with your new password."
                         }
