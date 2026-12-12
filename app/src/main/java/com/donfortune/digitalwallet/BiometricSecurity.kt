@@ -61,19 +61,18 @@ fun authenticateForMarkPay(activity: FragmentActivity, onResult: (Boolean) -> Un
             // Keep the prompt open; a non-matching biometric is not a terminal result.
         }
     })
-    val promptInfo = BiometricPrompt.PromptInfo.Builder()
+    val promptBuilder = BiometricPrompt.PromptInfo.Builder()
         .setTitle("Unlock MARKPAY")
         .setSubtitle("Verify your identity to access your wallet")
-        .setNegativeButtonText("Cancel")
-        .apply {
-            if (Build.VERSION.SDK_INT >= 30) {
-                setAllowedAuthenticators(
-                    BiometricManager.Authenticators.BIOMETRIC_WEAK or
-                        BiometricManager.Authenticators.DEVICE_CREDENTIAL
-                )
-            }
-        }
-        .build()
+    if (Build.VERSION.SDK_INT >= 30) {
+        promptBuilder.setAllowedAuthenticators(
+            BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        )
+    } else {
+        promptBuilder.setNegativeButtonText("Cancel")
+    }
+    val promptInfo = promptBuilder.build()
     prompt.authenticate(promptInfo)
 }
 
