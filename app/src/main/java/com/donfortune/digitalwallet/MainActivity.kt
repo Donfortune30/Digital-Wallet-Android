@@ -214,6 +214,8 @@ private fun WalletApp() {
     var profileAddress by remember { mutableStateOf("") }
     var accountTier by remember { mutableStateOf(1) }
     var accountStatus by remember { mutableStateOf("active") }
+    var accountStatusLoaded by remember { mutableStateOf(false) }
+    var accountStatusLoading by remember { mutableStateOf(false) }
     var latestKycStatus by remember { mutableStateOf("not_submitted") }
     var kycInitialType by remember { mutableStateOf("national_id") }
     var authToken by remember { mutableStateOf<String?>(null) }
@@ -304,6 +306,7 @@ private fun WalletApp() {
     LaunchedEffect(authToken, selectedTab, isDemoSession) {
         val token = authToken
         if (token != null && !isDemoSession && selectedTab in setOf("Home", "Profile", "AccountUpgrade", "KYC")) {
+            accountStatusLoading = true
             try {
                 val profile = WalletApi.getCustomerProfile(token)
                 currentUser = profile.fullName
@@ -313,13 +316,19 @@ private fun WalletApp() {
                 accountTier = profile.accountTier
                 accountStatus = profile.accountStatus
                 latestKycStatus = profile.latestKycStatus
+                accountStatusLoaded = true
             } catch (error: Exception) {
                 sessionRestoreMessage = error.message ?: "Your profile could not be refreshed."
+                if (!accountStatusLoaded) accountStatusLoaded = false
+            } finally {
+                accountStatusLoading = false
             }
         } else if (isDemoSession) {
             accountTier = 1
             accountStatus = "demo"
             latestKycStatus = "not_submitted"
+            accountStatusLoaded = true
+            accountStatusLoading = false
         }
     }
 
@@ -373,7 +382,7 @@ private fun WalletApp() {
                     isDemoSession = true
                     currentUser = "Demo customer"
                     profileEmail = ""; profilePhone = ""; profileAddress = ""
-                    accountTier = 1; accountStatus = "demo"; latestKycStatus = "not_submitted"
+                    accountTier = 1; accountStatus = "demo"; accountStatusLoaded = true; accountStatusLoading = false; latestKycStatus = "not_submitted"
                     balance = 125000.0
                 }
             )
@@ -464,7 +473,7 @@ private fun WalletApp() {
                 else -> when (selectedTab) {
                     "Notifications" -> NotificationsScreen(onBack = { selectedTab = "Home" })
                     "AccountUpgrade" -> AccountUpgradeScreen(
-                        accountTier = accountTier, accountStatus = accountStatus, latestKycStatus = latestKycStatus,
+                        accountTier = accountTier, accountStatus = accountStatus, accountStatusLoaded = accountStatusLoaded, latestKycStatus = latestKycStatus,
                         onBack = { selectedTab = "Profile" },
                         onOpenIdentity = { kycInitialType = "national_id"; selectedTab = "KYC" },
                         onOpenAddress = { kycInitialType = "proof_of_address"; selectedTab = "KYC" }
@@ -492,7 +501,7 @@ private fun WalletApp() {
                         padding = padding,
                         balance = balance,
                         customerName = currentUser ?: "Customer",
-                        accountTier = accountTier, accountStatus = accountStatus,
+                        accountTier = accountTier, accountStatus = accountStatus, accountStatusLoaded = accountStatusLoaded,
                         profilePhoto = profilePhoto,
                         transactions = (serverTransactions + transactions).sortedByDescending { it.dateTime ?: "" },
                         isDemoSession = isDemoSession,
@@ -510,6 +519,7 @@ private fun WalletApp() {
                                         accountTier = profile.accountTier
                                         accountStatus = profile.accountStatus
                                         latestKycStatus = profile.latestKycStatus
+                                        accountStatusLoaded = true
                                         balanceUpdatedAt = java.text.SimpleDateFormat("hh:mm a", Locale.getDefault()).format(java.util.Date())
                                     } catch (error: Exception) {
                                         balanceError = error.message ?: "Could not refresh your wallet balance."
@@ -554,7 +564,7 @@ private fun WalletApp() {
                         padding = padding,
                         customerName = currentUser ?: "Customer",
                         email = profileEmail, phone = profilePhone, address = profileAddress,
-                        accountTier = accountTier, accountStatus = accountStatus,
+                        accountTier = accountTier, accountStatus = accountStatus, accountStatusLoaded = accountStatusLoaded,
                         onEditProfile = { selectedTab = "EditProfile" },
                         onChangePassword = { selectedTab = "ChangePassword" },
                         onManageTransactionPin = { selectedTab = "TransactionPIN" },
@@ -604,7 +614,7 @@ private fun WalletApp() {
                             currentUser = null
                             profilePhoto = null
                             profileEmail = ""; profilePhone = ""; profileAddress = ""
-                            accountTier = 1; accountStatus = "active"; latestKycStatus = "not_submitted"
+                            accountTier = 1; accountStatus = "active"; accountStatusLoaded = false; accountStatusLoading = false; latestKycStatus = "not_submitted"
                             isDemoSession = false
                             balance = 0.0
                             serverTransactions.clear()
@@ -625,6 +635,7 @@ private fun WalletApp() {
 private fun AccountUpgradeScreen(
     accountTier: Int,
     accountStatus: String,
+    accountStatusLoaded: Boolean,
     latestKycStatus: String,
     onBack: () -> Unit,
     onOpenIdentity: () -> Unit,
@@ -639,8 +650,8 @@ private fun AccountUpgradeScreen(
             shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("CURRENT ACCOUNT", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text("Tier $accountTier", color = Color(0xFFFFC94A), fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                Text(accountStatus.replaceFirstChar { it.uppercase() }, color = Success, fontSize = 12.sp)
+                Text(if (accountStatusLoaded) "Tier $accountTier" else "Account status unavailable", color = Color(0xFFFFC94A), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(if (accountStatusLoaded) accountStatus.replaceFirstChar { it.uppercase() } else "Please refresh your profile", color = if (accountStatusLoaded && accountStatus == "active") Success else Muted, fontSize = 12.sp)
                 if (reviewPending) Text("Your latest verification document is under review.", color = Color(0xFFFFD18A), fontSize = 12.sp)
                 else if (latestKycStatus == "rejected") Text("Your latest verification submission was not approved. Review the administrator's feedback and submit again.", color = Color(0xFFFFB4B4), fontSize = 12.sp)
             }
@@ -1138,6 +1149,7 @@ private fun HomeScreen(
     customerName: String,
     accountTier: Int,
     accountStatus: String,
+    accountStatusLoaded: Boolean,
     profilePhoto: ImageBitmap?,
     transactions: List<WalletTransaction>,
     isDemoSession: Boolean,
@@ -1197,7 +1209,7 @@ private fun HomeScreen(
                 Text(if (balanceVisible) "₦${formatMoney(balance)}" else "₦ ••••••",
                     color = Ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    if (isDemoSession) "DEMO ACCOUNT" else "TIER $accountTier · " + accountStatus.uppercase(Locale.ROOT) + " ACCOUNT",
+                    if (isDemoSession) "DEMO ACCOUNT" else if (accountStatusLoaded) "TIER $accountTier · " + accountStatus.uppercase(Locale.ROOT) + " ACCOUNT" else if (accountStatusLoading) "CHECKING ACCOUNT STATUS…" else "ACCOUNT STATUS UNAVAILABLE",
                     color = Color(0xFFFFC94A), fontSize = 11.sp, fontWeight = FontWeight.Bold
                 )
                 Text(
@@ -1863,7 +1875,7 @@ private fun ProfileScreen(
                     Text("Tier $accountTier", color = Color(0xFFFFC94A), fontWeight = FontWeight.Bold)
                 }
                 Text(accountStatus.replaceFirstChar { it.uppercase() }, color = if (accountStatus == "active") Success else Muted, fontSize = 12.sp)
-                Button(onClick = onOpenAccountUpgrade, enabled = kycEnabled, modifier = Modifier.fillMaxWidth(),
+                Button(onClick = onOpenAccountUpgrade, enabled = kycEnabled && accountStatusLoaded, modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = Teal)) {
                     Text("Upgrade account", color = Color.White)
                 }
