@@ -51,7 +51,7 @@ fun PaystackDepositScreen(
         modifier = Modifier.fillMaxSize().background(Color(0xFF071426)).padding(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        TextButton(onClick = onBack) { Text("‹  Back to Markcom Wallet", color = Color(0xFFFF8A00)) }
+        TextButton(onClick = onBack) { Text("‹  Back to MarkPay", color = Color(0xFFFF8A00)) }
         Text("Add money", color = Color(0xFFF4F6FA), fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Text("Paystack secure test checkout", color = Color(0xFF9AA9BC), fontSize = 13.sp)
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF10243B))) {

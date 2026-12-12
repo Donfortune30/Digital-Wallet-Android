@@ -33,6 +33,15 @@ class WalletValidationTest {
         assertFalse(WalletValidation.isValidPhoneNumber("06012345678"))
     }
     @Test
+    fun validatesSixDigitTransactionPins() {
+        assertTrue(WalletValidation.isValidTransactionPin("123456"))
+        assertFalse(WalletValidation.isValidTransactionPin("12345"))
+        assertFalse(WalletValidation.isValidTransactionPin("1234567"))
+        assertFalse(WalletValidation.isValidTransactionPin("12a456"))
+        assertFalse(WalletValidation.isValidTransactionPin("１２３４５６"))
+    }
+
+    @Test
     fun sessionTimeoutDoesNotExpireBeforeFiveContinuousMinutes() {
         val backgroundAt = 1_000_000L
         assertFalse(SessionInactivityPolicy.isExpired(backgroundAt, backgroundAt + 299_999L))

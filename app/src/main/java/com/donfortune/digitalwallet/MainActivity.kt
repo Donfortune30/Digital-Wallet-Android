@@ -212,6 +212,12 @@ private fun WalletApp() {
     var profileEmail by remember { mutableStateOf("") }
     var profilePhone by remember { mutableStateOf("") }
     var profileAddress by remember { mutableStateOf("") }
+    var accountTier by remember { mutableStateOf(1) }
+    var accountStatus by remember { mutableStateOf("active") }
+    var accountStatusLoaded by remember { mutableStateOf(false) }
+    var accountStatusLoading by remember { mutableStateOf(false) }
+    var latestKycStatus by remember { mutableStateOf("not_submitted") }
+    var kycInitialType by remember { mutableStateOf("national_id") }
     var authToken by remember { mutableStateOf<String?>(null) }
     var isDemoSession by remember { mutableStateOf(false) }
     var transactionReceipt by remember { mutableStateOf<TransactionReceipt?>(null) }
@@ -224,6 +230,9 @@ private fun WalletApp() {
             sessionStore.clear()
             authToken = null
             currentUser = null
+            profilePhoto = null
+            profileEmail = ""; profilePhone = ""; profileAddress = ""
+            accountTier = 1; accountStatus = "active"; accountStatusLoaded = false; accountStatusLoading = false; latestKycStatus = "not_submitted"
             isDemoSession = false
             selectedTab = "Home"
             selectedService = null
@@ -299,16 +308,29 @@ private fun WalletApp() {
 
     LaunchedEffect(authToken, selectedTab, isDemoSession) {
         val token = authToken
-        if (selectedTab == "Profile" && token != null && !isDemoSession) {
+        if (token != null && !isDemoSession && selectedTab in setOf("Home", "Profile", "AccountUpgrade", "KYC")) {
+            accountStatusLoading = true
             try {
                 val profile = WalletApi.getCustomerProfile(token)
                 currentUser = profile.fullName
                 profileEmail = profile.email
                 profilePhone = profile.phone
                 profileAddress = profile.address
+                accountTier = profile.accountTier
+                accountStatus = profile.accountStatus
+                latestKycStatus = profile.latestKycStatus
+                accountStatusLoaded = true
             } catch (error: Exception) {
                 sessionRestoreMessage = error.message ?: "Your profile could not be refreshed."
+            } finally {
+                accountStatusLoading = false
             }
+        } else if (isDemoSession) {
+            accountTier = 1
+            accountStatus = "demo"
+            latestKycStatus = "not_submitted"
+            accountStatusLoaded = true
+            accountStatusLoading = false
         }
     }
 
@@ -361,6 +383,8 @@ private fun WalletApp() {
                     historyError = null
                     isDemoSession = true
                     currentUser = "Demo customer"
+                    profileEmail = ""; profilePhone = ""; profileAddress = ""
+                    accountTier = 1; accountStatus = "demo"; accountStatusLoaded = true; accountStatusLoading = false; latestKycStatus = "not_submitted"
                     balance = 125000.0
                 }
             )
@@ -368,7 +392,7 @@ private fun WalletApp() {
         Scaffold(
             containerColor = Canvas,
             bottomBar = {
-                if (selectedService == null && transactionReceipt == null && selectedTab !in setOf("Notifications", "KYC", "Beneficiaries", "EditProfile", "ChangePassword")) NavigationBar(containerColor = CardSurface) {
+                if (selectedService == null && transactionReceipt == null && selectedTab !in setOf("Notifications", "KYC", "Beneficiaries", "EditProfile", "ChangePassword", "TransactionPIN", "AccountUpgrade")) NavigationBar(containerColor = CardSurface) {
                     listOf("Home", "Wallet", "Services", "Profile").forEach { item ->
                         NavigationBarItem(
                             selected = selectedTab == item,
@@ -450,6 +474,15 @@ private fun WalletApp() {
                 }
                 else -> when (selectedTab) {
                     "Notifications" -> NotificationsScreen(onBack = { selectedTab = "Home" })
+                    "AccountUpgrade" -> AccountUpgradeScreen(
+                        accountTier = accountTier, accountStatus = accountStatus, accountStatusLoaded = accountStatusLoaded, latestKycStatus = latestKycStatus,
+                        onBack = { selectedTab = "Profile" },
+                        onOpenIdentity = { kycInitialType = "national_id"; selectedTab = "KYC" },
+                        onOpenAddress = { kycInitialType = "proof_of_address"; selectedTab = "KYC" }
+                    )
+                    "TransactionPIN" -> TransactionPinScreen(
+                        token = authToken!!, onBack = { selectedTab = "Profile" }
+                    )
                     "EditProfile" -> EditProfileScreen(
                         token = authToken!!, fullName = currentUser ?: "", address = profileAddress,
                         onBack = { selectedTab = "Profile" },
@@ -459,17 +492,20 @@ private fun WalletApp() {
                         token = authToken!!, onBack = { selectedTab = "Profile" },
                         onPasswordChanged = {
                             sessionStore.clear(); authToken = null; currentUser = null; profilePhoto = null
-                            profileEmail = ""; profilePhone = ""; profileAddress = ""; isDemoSession = false; balance = 0.0
+                            profileEmail = ""; profilePhone = ""; profileAddress = ""
+                            accountTier = 1; accountStatus = "active"; accountStatusLoaded = false; accountStatusLoading = false; latestKycStatus = "not_submitted"
+                            isDemoSession = false; balance = 0.0
                             serverTransactions.clear(); transactions.clear(); selectedTab = "Home"
                             sessionRestoreMessage = "Your password was changed successfully. Sign in again with your new password."
                         }
                     )
-                    "KYC" -> KycScreen(token = authToken!!, onBack = { selectedTab = "Profile" })
+                    "KYC" -> KycScreen(token = authToken!!, accountTier = accountTier, initialDocumentType = kycInitialType, onBack = { selectedTab = "AccountUpgrade" })
                     "Beneficiaries" -> SavedBeneficiariesScreen(token = authToken!!, onBack = { selectedTab = "Profile" })
                     "Home" -> HomeScreen(
                         padding = padding,
                         balance = balance,
                         customerName = currentUser ?: "Customer",
+                        accountTier = accountTier, accountStatus = accountStatus, accountStatusLoaded = accountStatusLoaded, accountStatusLoading = accountStatusLoading,
                         profilePhoto = profilePhoto,
                         transactions = (serverTransactions + transactions).sortedByDescending { it.dateTime ?: "" },
                         isDemoSession = isDemoSession,
@@ -483,6 +519,11 @@ private fun WalletApp() {
                                     balanceError = null
                                     try {
                                         balance = WalletApi.getWalletBalance(token)
+                                        val profile = WalletApi.getCustomerProfile(token)
+                                        accountTier = profile.accountTier
+                                        accountStatus = profile.accountStatus
+                                        latestKycStatus = profile.latestKycStatus
+                                        accountStatusLoaded = true
                                         balanceUpdatedAt = java.text.SimpleDateFormat("hh:mm a", Locale.getDefault()).format(java.util.Date())
                                     } catch (error: Exception) {
                                         balanceError = error.message ?: "Could not refresh your wallet balance."
@@ -527,8 +568,11 @@ private fun WalletApp() {
                         padding = padding,
                         customerName = currentUser ?: "Customer",
                         email = profileEmail, phone = profilePhone, address = profileAddress,
+                        accountTier = accountTier, accountStatus = accountStatus, accountStatusLoaded = accountStatusLoaded,
                         onEditProfile = { selectedTab = "EditProfile" },
                         onChangePassword = { selectedTab = "ChangePassword" },
+                        onManageTransactionPin = { selectedTab = "TransactionPIN" },
+                        onOpenAccountUpgrade = { selectedTab = "AccountUpgrade" },
                         profilePhoto = profilePhoto,
                         photoLoading = profilePhotoLoading,
                         photoMessage = profilePhotoMessage,
@@ -567,7 +611,6 @@ private fun WalletApp() {
                             }
                         },
                         kycEnabled = !isDemoSession,
-                        onOpenKyc = { if (!isDemoSession) selectedTab = "KYC" },
                         onOpenBeneficiaries = { if (!isDemoSession) selectedTab = "Beneficiaries" },
                         onLogout = {
                             sessionStore.clear()
@@ -575,6 +618,7 @@ private fun WalletApp() {
                             currentUser = null
                             profilePhoto = null
                             profileEmail = ""; profilePhone = ""; profileAddress = ""
+                            accountTier = 1; accountStatus = "active"; accountStatusLoaded = false; accountStatusLoading = false; latestKycStatus = "not_submitted"
                             isDemoSession = false
                             balance = 0.0
                             serverTransactions.clear()
@@ -590,6 +634,188 @@ private fun WalletApp() {
     }
 }
 
+
+@Composable
+private fun AccountUpgradeScreen(
+    accountTier: Int,
+    accountStatus: String,
+    accountStatusLoaded: Boolean,
+    latestKycStatus: String,
+    onBack: () -> Unit,
+    onOpenIdentity: () -> Unit,
+    onOpenAddress: () -> Unit
+) {
+    val reviewPending = latestKycStatus == "pending"
+    Column(Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        TextButton(onClick = onBack) { Text("‹  Back to profile", color = Teal) }
+        Text("Wallet account upgrade", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF062543)),
+            shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("CURRENT ACCOUNT", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(if (accountStatusLoaded) "Tier $accountTier" else "Account status unavailable", color = Color(0xFFFFC94A), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(if (accountStatusLoaded) accountStatus.replaceFirstChar { it.uppercase() } else "Please refresh your profile", color = if (accountStatusLoaded && accountStatus == "active") Success else Muted, fontSize = 12.sp)
+                if (reviewPending) Text("Your latest verification document is under review.", color = Color(0xFFFFD18A), fontSize = 12.sp)
+                else if (latestKycStatus == "rejected") Text("Your latest verification submission was not approved. Review the administrator's feedback and submit again.", color = Color(0xFFFFB4B4), fontSize = 12.sp)
+            }
+        }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+            shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("Tier 1 · Basic", color = Ink, fontWeight = FontWeight.Bold)
+                Text("Available after account registration.", color = Muted, fontSize = 12.sp)
+                Text(if (!accountStatusLoaded) "Checking status…" else if (accountTier >= 1) "Completed" else "Not active", color = if (accountStatusLoaded) Success else Muted, fontSize = 12.sp)
+            }
+        }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+            shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("Tier 2 · Identity verified", color = Ink, fontWeight = FontWeight.Bold)
+                Text("Requires an identity document approved by MarkPay's authorized review team.", color = Muted, fontSize = 12.sp)
+                if (!accountStatusLoaded) {
+                    Text("Checking account status…", color = Muted, fontSize = 12.sp)
+                } else if (accountTier >= 2) {
+                    Text("Completed", color = Success, fontSize = 12.sp)
+                } else {
+                    Button(onClick = onOpenIdentity, enabled = !reviewPending, modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Teal)) {
+                        Text(if (reviewPending) "Verification pending" else "Verify identity", color = Color.White)
+                    }
+                }
+            }
+        }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+            shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("Tier 3 · Enhanced verification", color = Ink, fontWeight = FontWeight.Bold)
+                Text("Requires approved identity verification and an approved proof-of-address document.", color = Muted, fontSize = 12.sp)
+                when {
+                    !accountStatusLoaded -> Text("Checking account status…", color = Muted, fontSize = 12.sp)
+                    accountTier >= 3 -> Text("Completed", color = Success, fontSize = 12.sp)
+                    accountTier < 2 -> Text("Complete Tier 2 first.", color = Muted, fontSize = 12.sp)
+                    reviewPending -> Text("Your latest verification is under review.", color = Color(0xFFFFD18A), fontSize = 12.sp)
+                    else -> Button(onClick = onOpenAddress, enabled = accountStatusLoaded, modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Teal)) {
+                        Text("Verify address", color = Color.White)
+                    }
+                }
+            }
+        }
+        Text("Your tier changes only after the required documents have been reviewed and approved. No account limits are displayed until MarkPay's approved tier rules are configured.",
+            color = Muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun TransactionPinScreen(token: String, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var status by remember { mutableStateOf<TransactionPinStatus?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var saving by remember { mutableStateOf(false) }
+    var currentPassword by remember { mutableStateOf("") }
+    var currentPin by remember { mutableStateOf("") }
+    var newPin by remember { mutableStateOf("") }
+    var confirmPin by remember { mutableStateOf("") }
+    var resetWithPassword by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    suspend fun refreshStatus() {
+        loading = true
+        error = null
+        try {
+            status = WalletApi.getTransactionPinStatus(token)
+        } catch (failure: Exception) {
+            error = failure.message ?: "Transaction PIN status could not be loaded."
+        } finally { loading = false }
+    }
+    LaunchedEffect(token) { refreshStatus() }
+    LaunchedEffect(status?.isLocked) { if (status?.isLocked == true) resetWithPassword = true }
+
+    Column(Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        TextButton(onClick = onBack) { Text("‹  Back to profile", color = Teal) }
+        Text("Transaction PIN", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        if (status == null) {
+            Text(if (loading) "Loading security status…" else error ?: "Transaction PIN status is unavailable.",
+                color = if (loading) Muted else Color(0xFFFFB4B4), fontSize = 12.sp)
+            if (!loading) TextButton(onClick = { scope.launch { refreshStatus() } }) {
+                Text("Try again", color = Teal)
+            }
+        } else {
+            val isSet = status!!.isSet
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+                shape = RoundedCornerShape(15.dp)) {
+                Row(Modifier.fillMaxWidth().padding(15.dp), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("PIN status", color = Ink, fontWeight = FontWeight.SemiBold)
+                    Text(if (isSet) "SET" else "NOT SET", color = if (isSet) Success else Color(0xFFFFD18A),
+                        fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+            }
+            if (status?.isLocked == true) {
+                Text("PIN verification is temporarily locked after repeated incorrect attempts. Reset it using your account password.",
+                    color = Color(0xFFFFD18A), fontSize = 12.sp)
+            }
+            if (!isSet || resetWithPassword) {
+                OutlinedTextField(value = currentPassword, onValueChange = { currentPassword = it; error = null },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("Account password") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation())
+            } else {
+                OutlinedTextField(value = currentPin, onValueChange = { currentPin = it.filter(Char::isDigit).take(6); error = null },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("Current transaction PIN") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    visualTransformation = PasswordVisualTransformation())
+            }
+            OutlinedTextField(value = newPin, onValueChange = { newPin = it.filter(Char::isDigit).take(6); error = null },
+                modifier = Modifier.fillMaxWidth(), label = { Text(if (isSet) "New transaction PIN" else "Create six-digit PIN") },
+                singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                visualTransformation = PasswordVisualTransformation())
+            OutlinedTextField(value = confirmPin, onValueChange = { confirmPin = it.filter(Char::isDigit).take(6); error = null },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Confirm new PIN") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                visualTransformation = PasswordVisualTransformation())
+            if (isSet && !status!!.isLocked) {
+                TextButton(onClick = { resetWithPassword = !resetWithPassword; error = null; currentPassword = ""; currentPin = "" }) {
+                    Text(if (resetWithPassword) "Use current PIN" else "Forgot PIN? Reset with account password", color = Teal)
+                }
+            }
+            error?.let { Text(it, color = Color(0xFFFFB4B4), fontSize = 12.sp) }
+            message?.let { Text(it, color = Success, fontSize = 12.sp) }
+            Button(onClick = {
+                when {
+                    !isSet && currentPassword.isBlank() -> error = "Enter your account password."
+                    isSet && resetWithPassword && currentPassword.isBlank() -> error = "Enter your account password."
+                    isSet && !resetWithPassword && !WalletValidation.isValidTransactionPin(currentPin) -> error = "Enter your current six-digit PIN."
+                    !WalletValidation.isValidTransactionPin(newPin) -> error = "Your new PIN must contain six digits."
+                    newPin != confirmPin -> error = "The new PINs do not match."
+                    currentPin == newPin && !resetWithPassword -> error = "Choose a different PIN."
+                    else -> {
+                        saving = true; error = null; message = null
+                        scope.launch {
+                            try {
+                                when {
+                                    !isSet -> WalletApi.createTransactionPin(token, currentPassword, newPin)
+                                    resetWithPassword -> WalletApi.resetTransactionPin(token, currentPassword, newPin)
+                                    else -> WalletApi.changeTransactionPin(token, currentPin, newPin)
+                                }
+                                currentPassword = ""; currentPin = ""; newPin = ""; confirmPin = ""; resetWithPassword = false
+                                message = "Transaction PIN updated successfully."
+                                refreshStatus()
+                            } catch (failure: Exception) {
+                                error = failure.message ?: "Transaction PIN could not be updated."
+                            } finally { saving = false }
+                        }
+                    }
+                }
+            }, enabled = !saving && !loading, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Teal)) {
+                Text(if (saving) "Updating…" else if (isSet) "Update transaction PIN" else "Create transaction PIN", color = Color.White)
+            }
+        }
+    }
+}
 
 @Composable
 private fun EditProfileScreen(token: String, fullName: String, address: String, onBack: () -> Unit, onSaved: (CustomerProfile) -> Unit) {
@@ -704,7 +930,7 @@ private fun TransactionReceiptScreen(
                     clipData = android.content.ClipData.newUri(context.contentResolver, "MarkPay receipt", receiptUri)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                context.startActivity(Intent.createChooser(intent, "Share Markcom receipt"))
+                context.startActivity(Intent.createChooser(intent, "Share MarkPay receipt"))
             },
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = Teal)
@@ -917,7 +1143,7 @@ private fun AuthScreen(
         }
         Spacer(Modifier.height(18.dp))
         Text(
-            "SECURE BACKEND AUTHENTICATION · Your account is registered and verified by the wallet server. Wallet services are still in prototype mode.",
+            "SECURE SIGN-IN · Some wallet services remain in test/demo mode.",
             color = Muted, fontSize = 11.sp
         )
     }
@@ -928,6 +1154,10 @@ private fun HomeScreen(
     padding: PaddingValues,
     balance: Double,
     customerName: String,
+    accountTier: Int,
+    accountStatus: String,
+    accountStatusLoaded: Boolean,
+    accountStatusLoading: Boolean,
     profilePhoto: ImageBitmap?,
     transactions: List<WalletTransaction>,
     isDemoSession: Boolean,
@@ -987,6 +1217,10 @@ private fun HomeScreen(
                 Text(if (balanceVisible) "₦${formatMoney(balance)}" else "₦ ••••••",
                     color = Ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                 Text(
+                    if (isDemoSession) "DEMO ACCOUNT" else if (accountStatusLoaded) "TIER $accountTier · " + accountStatus.uppercase(Locale.ROOT) + " ACCOUNT" else if (accountStatusLoading) "CHECKING ACCOUNT STATUS…" else "ACCOUNT STATUS UNAVAILABLE",
+                    color = Color(0xFFFFC94A), fontSize = 11.sp, fontWeight = FontWeight.Bold
+                )
+                Text(
                     when {
                         isDemoSession -> "Demo balance · not real funds"
                         isBalanceRefreshing -> "Refreshing balance…"
@@ -1014,10 +1248,7 @@ private fun HomeScreen(
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Services", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text("More", color = Color(0xFFFFC94A), fontSize = 12.sp)
-            }
+            Text("Services", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             walletServices.chunked(4).forEach { rowServices ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     rowServices.forEach { service ->
@@ -1052,21 +1283,6 @@ private fun HomeScreen(
                         }
                     }
                     repeat(4 - rowServices.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Rewards", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf("🪙" to "Cashback", "📣" to "Referrals").forEach { item ->
-                    Card(Modifier.weight(1f), shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = ElevatedSurface)) {
-                        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Text(item.first, fontSize = 23.sp)
-                            Text(item.second, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Coming soon", color = Muted, fontSize = 10.sp)
-                        }
-                    }
                 }
             }
         }
@@ -1125,11 +1341,10 @@ private fun PaymentServicesScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text("Services", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("Everyday wallet services in one place", color = Muted, fontSize = 13.sp)
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF062543)),
             shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("PAYMENTS & TRANSFERS", color = Color(0xFFFFC94A), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("WALLET SERVICES", color = Color(0xFFFFC94A), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Text("Choose a service to continue", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 Text("Some services are currently demonstrations and do not move real money.", color = Color(0xFFB8C7D7), fontSize = 11.sp)
             }
@@ -1139,11 +1354,6 @@ private fun PaymentServicesScreen(
                 rowServices.forEach { service -> ServiceTile(service, Modifier.weight(1f)) { onServiceSelected(service) } }
                 repeat(4 - rowServices.size) { Spacer(Modifier.weight(1f)) }
             }
-        }
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
-            shape = RoundedCornerShape(16.dp)) {
-            Text("More services, including savings, bill payments and rewards, will be enabled as secure provider integrations become available.",
-                Modifier.padding(14.dp), color = Muted, fontSize = 11.sp)
         }
     }
 }
@@ -1171,12 +1381,26 @@ private fun ServiceTile(
                 color = KoboGreenContainer
             ) {
                 androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
-                    Text(service.symbol, color = Teal, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Icon(
+                        imageVector = when (service.name) {
+                            "Airtime" -> Icons.Filled.PhoneAndroid
+                            "Data" -> Icons.Filled.Wifi
+                            "E-pin" -> Icons.Filled.ConfirmationNumber
+                            "TV" -> Icons.Filled.Tv
+                            "Electricity" -> Icons.Filled.Bolt
+                            "Transfer" -> Icons.Filled.SwapHoriz
+                            "Withdraw" -> Icons.Filled.AccountBalance
+                            else -> Icons.Filled.VerifiedUser
+                        },
+                        contentDescription = service.name,
+                        tint = Teal,
+                        modifier = Modifier.size(21.dp)
+                    )
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(service.name, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Text(service.description, color = Muted, fontSize = 10.sp)
+                Text(service.description, color = Muted, fontSize = 12.sp)
             }
         }
     }
@@ -1207,6 +1431,10 @@ private fun ServiceFormScreen(
     var verifiedForAccount by remember(service.name, token) { mutableStateOf<String?>(null) }
     var resolvingAccount by remember(service.name, token) { mutableStateOf(false) }
     var resolutionError by remember(service.name, token) { mutableStateOf<String?>(null) }
+    var transactionPin by remember(service.name) { mutableStateOf("") }
+    var saveBeneficiary by remember(service.name) { mutableStateOf(false) }
+    var processing by remember(service.name) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(service.name, token, isDemoSession) {
         if (needsBank && !isDemoSession && !token.isNullOrBlank()) {
@@ -1228,6 +1456,8 @@ private fun ServiceFormScreen(
         accountName = null
         verifiedForAccount = null
         resolutionError = null
+        transactionPin = ""
+        saveBeneficiary = false
         if (!needsBank || isDemoSession || token.isNullOrBlank() || selectedBank == null || target.length != 10) {
             resolvingAccount = false
             return@LaunchedEffect
@@ -1254,7 +1484,6 @@ private fun ServiceFormScreen(
     ) {
         TextButton(onClick = onBack) { Text("‹  Back to MarkPay", color = Teal) }
         Text(service.name, color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text(service.description, color = Muted, fontSize = 13.sp)
         if (!isAddMoney) {
             OutlinedTextField(
                 value = target,
@@ -1353,6 +1582,23 @@ private fun ServiceFormScreen(
                 }
             }
         }
+        if (needsBank && !isDemoSession && accountName != null && verifiedForAccount == target) {
+            OutlinedTextField(
+                value = transactionPin,
+                onValueChange = { transactionPin = it.filter(Char::isDigit).take(6); message = "" },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Six-digit transaction PIN") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                visualTransformation = PasswordVisualTransformation()
+            )
+            if (service.name == "Withdraw") {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Checkbox(checked = saveBeneficiary, onCheckedChange = { saveBeneficiary = it })
+                    Text("Save beneficiary account for future transactions", color = Ink, fontSize = 12.sp)
+                }
+            }
+        }
         OutlinedTextField(
             value = amountText,
             onValueChange = { amountText = it.filter { char -> char.isDigit() || char == '.' }; message = "" },
@@ -1384,19 +1630,42 @@ private fun ServiceFormScreen(
                     needsBank && !bankIsSelected -> message = "Select a bank to continue."
                     needsBank && !WalletValidation.isValidAccountNumber(target) -> message = "Account number must contain exactly 10 digits."
                     needsBank && !accountIsVerified -> message = "Wait for the account name to be verified before continuing."
+                    needsBank && !isDemoSession && !WalletValidation.isValidTransactionPin(transactionPin) -> message = "Enter your six-digit transaction PIN."
                     (service.name == "Airtime" || service.name == "Data") && !WalletValidation.isValidPhoneNumber(target) -> message = "Enter a valid 11-digit Nigerian phone number."
-                    !isCredit && amount > balance -> message = "Insufficient demo wallet balance."
+                    !isCredit && amount > balance -> message = "Insufficient wallet balance."
                     else -> {
-                        val safeTarget = if (needsBank) "••••" + target.takeLast(4) + " · " + (if (isDemoSession) bank else selectedBank!!.name) else target
-                        onComplete(amount, safeTarget, isCredit)
+                        processing = true
+                        message = ""
+                        scope.launch {
+                            try {
+                                if (needsBank && !isDemoSession) {
+                                    val sessionToken = token ?: throw IllegalStateException("Sign in again to continue.")
+                                    WalletApi.verifyTransactionPin(sessionToken, transactionPin)
+                                    if (service.name == "Withdraw" && saveBeneficiary) {
+                                        try {
+                                            WalletApi.saveBeneficiary(sessionToken, target, selectedBank!!)
+                                        } catch (failure: WalletApiException) {
+                                            if (failure.statusCode != 409) throw failure
+                                        }
+                                    }
+                                }
+                                val safeTarget = if (needsBank) "••••" + target.takeLast(4) + " · " + (if (isDemoSession) bank else selectedBank!!.name) else target
+                                onComplete(amount, safeTarget, isCredit)
+                            } catch (failure: Exception) {
+                                message = failure.message ?: "The request could not be completed."
+                            } finally {
+                                processing = false
+                            }
+                        }
                     }
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-            enabled = !resolvingAccount && (isDemoSession || !needsBank || accountName != null),
+            enabled = !resolvingAccount && !processing &&
+                (isDemoSession || !needsBank || (accountName != null && verifiedForAccount == target)),
             colors = ButtonDefaults.buttonColors(containerColor = Teal)
         ) {
-            Text(if (isAddMoney) "Add demo funds" else "Continue", color = Color.White)
+            Text(if (processing) "Please wait…" else if (isAddMoney) "Add demo funds" else "Continue", color = Color.White)
         }
         OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Cancel", color = Ink) }
     }
@@ -1514,15 +1783,19 @@ private fun ProfileScreen(
     email: String,
     phone: String,
     address: String,
+    accountTier: Int,
+    accountStatus: String,
+    accountStatusLoaded: Boolean,
     onEditProfile: () -> Unit,
     onChangePassword: () -> Unit,
+    onManageTransactionPin: () -> Unit,
+    onOpenAccountUpgrade: () -> Unit,
+    kycEnabled: Boolean,
     profilePhoto: ImageBitmap?,
     photoLoading: Boolean,
     photoMessage: String?,
     onPhotoSelected: (ByteArray, String) -> Unit,
     onRemovePhoto: () -> Unit,
-    kycEnabled: Boolean,
-    onOpenKyc: () -> Unit,
     onOpenBeneficiaries: () -> Unit,
     onLogout: () -> Unit
 ) {
@@ -1531,17 +1804,28 @@ private fun ProfileScreen(
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             try {
-                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > 2 * 1024 * 1024) break
+                        output.write(buffer, 0, count)
+                    }
+                    if (total > 2 * 1024 * 1024) null else output.toByteArray()
+                }
                 val mime = when {
-                    bytes == null -> null
-                    bytes.size < 12 || bytes.size > 2 * 1024 * 1024 -> null
+                    bytes == null || bytes.size < 12 -> null
                     bytes[0] == 0xff.toByte() && bytes[1] == 0xd8.toByte() && bytes[2] == 0xff.toByte() -> "image/jpeg"
                     bytes.copyOfRange(0, 8).contentEquals(byteArrayOf(0x89.toByte(),0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a)) -> "image/png"
                     String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" && String(bytes, 8, 4, Charsets.US_ASCII) == "WEBP" -> "image/webp"
                     else -> null
                 }
                 if (bytes == null || mime == null) {
-                    pickerError = "Choose a valid JPEG, PNG or WebP image no larger than 2 MB."
+                    pickerError = "Choose a valid JPEG, PNG or WebP photo up to 2 MB."
                 } else {
                     pickerError = null
                     onPhotoSelected(bytes, mime)
@@ -1554,105 +1838,95 @@ private fun ProfileScreen(
     Column(
         modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("My account", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("Your personal wallet profile", color = Muted, fontSize = 13.sp)
+        Text("Profile", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF062543))) {
-            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically,
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Surface(Modifier.size(60.dp), shape = RoundedCornerShape(30.dp), color = KoboGreenContainer) {
+                Surface(Modifier.size(58.dp), shape = RoundedCornerShape(29.dp), color = KoboGreenContainer) {
                     androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
                         if (profilePhoto != null) {
                             Image(bitmap = profilePhoto, contentDescription = "Profile photo",
                                 modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                         } else {
-                            Text(customerName.trim().take(1).uppercase(), color = Color(0xFFFFC94A), fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                            Text(customerName.trim().take(1).uppercase(), color = Color(0xFFFFC94A),
+                                fontSize = 23.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(customerName, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text("MarkPay customer", color = Color(0xFFB8C7D7), fontSize = 11.sp)
+                    Text(email, color = Muted, fontSize = 12.sp)
                 }
             }
         }
-        OutlinedButton(
-            onClick = { photoPicker.launch("image/*") },
-            enabled = !photoLoading,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(if (photoLoading) "Updating photo…" else if (profilePhoto == null) "Add profile photo" else "Change profile photo")
-        }
-        if (profilePhoto != null) {
-            TextButton(onClick = onRemovePhoto, enabled = !photoLoading, modifier = Modifier.fillMaxWidth()) {
-                Text("Remove profile photo", color = Muted)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { photoPicker.launch("image/*") }, modifier = Modifier.weight(1f), enabled = !photoLoading && kycEnabled) {
+                Text(if (photoLoading) "Updating…" else if (profilePhoto == null) "Add photo" else "Change photo")
+            }
+            if (profilePhoto != null) {
+                OutlinedButton(onClick = onRemovePhoto, enabled = !photoLoading && kycEnabled, modifier = Modifier.weight(1f)) {
+                    Text("Remove photo")
+                }
             }
         }
-        Text("JPEG, PNG or WebP · Maximum 2 MB. Only you can access your profile photo.",
-            color = Muted, fontSize = 11.sp)
         (photoMessage ?: pickerError)?.let { message ->
-            Text(message, color = if (message.contains("updated") || message.contains("removed")) Success else Color(0xFFFFB4B4),
-                fontSize = 12.sp)
+            Text(message, color = if (message.contains("updated") || message.contains("removed")) Success else Color(0xFFFFB4B4), fontSize = 12.sp)
         }
-        Text("SAVED BENEFICIARIES", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
-            shape = RoundedCornerShape(16.dp)) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Saved bank accounts", color = Ink, fontWeight = FontWeight.SemiBold)
-                Text("Save a verified beneficiary only when you choose. Account numbers are encrypted and shown masked.", color = Muted, fontSize = 12.sp)
-                Button(onClick = onOpenBeneficiaries, modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Teal)) {
-                    Text("Manage saved beneficiaries", color = Color.White)
-                }
-            }
-        }
-        Text("IDENTITY VERIFICATION", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
             shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text("Verify your identity", color = Ink, fontWeight = FontWeight.SemiBold)
-                Text("Submit a valid identity document for secure manual review. Uploading a document does not automatically verify your account.",
-                    color = Muted, fontSize = 12.sp)
-                Button(onClick = onOpenKyc, enabled = kycEnabled, modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Teal)) {
-                    Text("Open identity verification", color = Color.White)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Wallet account", color = Ink, fontWeight = FontWeight.SemiBold)
+                    Text(if (accountStatus == "demo") "Demo account" else if (accountStatusLoaded) "Tier $accountTier" else "Status unavailable", color = Color(0xFFFFC94A), fontWeight = FontWeight.Bold)
                 }
-                if (!kycEnabled) Text("Identity verification is available after you sign in to a customer account.", color = Muted, fontSize = 11.sp)
+                Text(if (accountStatusLoaded) accountStatus.replaceFirstChar { it.uppercase() } else "Account status could not be confirmed", color = if (accountStatusLoaded && accountStatus == "active") Success else Muted, fontSize = 12.sp)
+                Button(onClick = onOpenAccountUpgrade, enabled = kycEnabled && accountStatusLoaded, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Teal)) {
+                    Text("Upgrade account", color = Color.White)
+                }
             }
         }
-        Text("ACCOUNT INFORMATION", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
             shape = RoundedCornerShape(16.dp)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
-                ReceiptDetailRow("Account name", customerName)
-                ReceiptDetailRow("Email address", email.ifBlank { "Not available" })
-                ReceiptDetailRow("Phone number", phone.ifBlank { "Not available" })
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                Text("Personal information", color = Ink, fontWeight = FontWeight.SemiBold)
+                ReceiptDetailRow("Full name", customerName)
+                ReceiptDetailRow("Email", email.ifBlank { "Not available" })
+                ReceiptDetailRow("Phone", phone.ifBlank { "Not available" })
                 ReceiptDetailRow("Address", address.ifBlank { "Not added" })
-                ReceiptDetailRow("Wallet type", if (customerName == "Demo customer") "Demo wallet" else "Digital wallet")
                 if (kycEnabled) OutlinedButton(onClick = onEditProfile, modifier = Modifier.fillMaxWidth()) { Text("Edit profile") }
             }
         }
-        Text("SECURITY & SUPPORT", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
             shape = RoundedCornerShape(16.dp)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Secure sign-in", color = Ink, fontWeight = FontWeight.SemiBold)
-                Text("Change your password and protect access to your wallet.", color = Muted, fontSize = 12.sp)
-                if (kycEnabled) OutlinedButton(onClick = onChangePassword, modifier = Modifier.fillMaxWidth()) { Text("Change password") }
-                androidx.compose.material3.HorizontalDivider(color = OutlineColor)
-                Text("Wallet services", color = Ink, fontWeight = FontWeight.SemiBold)
-                Text("Transfers, withdrawals and bill services are currently simulations. Paystack deposits use test mode.",
-                    color = Muted, fontSize = 11.sp)
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Saved beneficiaries", color = Ink, fontWeight = FontWeight.SemiBold)
+                OutlinedButton(onClick = onOpenBeneficiaries, enabled = kycEnabled, modifier = Modifier.fillMaxWidth()) {
+                    Text("Manage saved accounts")
+                }
+            }
+        }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+            shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Security", color = Ink, fontWeight = FontWeight.SemiBold)
+                if (kycEnabled) {
+                    OutlinedButton(onClick = onManageTransactionPin, modifier = Modifier.fillMaxWidth()) {
+                        Text("Transaction PIN")
+                    }
+                    OutlinedButton(onClick = onChangePassword, modifier = Modifier.fillMaxWidth()) {
+                        Text("Change password")
+                    }
+                }
             }
         }
         Button(onClick = onLogout, modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25364D))) {
             Text("Sign out", color = Ink)
         }
-        Text("MARKPAY · Your wallet, simply managed", modifier = Modifier.fillMaxWidth(),
-            color = Muted, fontSize = 10.sp)
     }
 }
 
@@ -1835,16 +2109,17 @@ private fun SavedBeneficiariesScreen(token: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun KycScreen(token: String, onBack: () -> Unit) {
+private fun KycScreen(token: String, accountTier: Int, initialDocumentType: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val documentTypes = listOf(
         "national_id" to "National ID",
         "passport" to "International passport",
         "drivers_license" to "Driver's licence",
-        "voters_card" to "Voter's card"
+        "voters_card" to "Voter's card",
+        "proof_of_address" to "Proof of address"
     )
-    var selectedType by remember { mutableStateOf("national_id") }
+    var selectedType by remember(initialDocumentType) { mutableStateOf(initialDocumentType) }
     var typeMenuExpanded by remember { mutableStateOf(false) }
     var selectedDocument by remember { mutableStateOf<ByteArray?>(null) }
     var selectedMime by remember { mutableStateOf<String?>(null) }
@@ -1860,7 +2135,7 @@ private fun KycScreen(token: String, onBack: () -> Unit) {
         try {
             submissions = WalletApi.getKycSubmissions(token)
         } catch (error: Exception) {
-            errorMessage = error.message ?: "Your identity verification status could not be loaded."
+            errorMessage = error.message ?: "Your account verification status could not be loaded."
         } finally {
             loading = false
         }
@@ -1873,7 +2148,7 @@ private fun KycScreen(token: String, onBack: () -> Unit) {
             try {
                 val mime = context.contentResolver.getType(uri)?.lowercase(Locale.ROOT)
                 if (mime == null || mime !in setOf("application/pdf", "image/jpeg", "image/png", "image/webp")) {
-                    errorMessage = "Choose a PDF, JPEG, PNG or WebP identity document."
+                    errorMessage = "Choose a PDF, JPEG, PNG or WebP verification document."
                     selectedDocument = null
                     selectedMime = null
                 } else {
@@ -1909,9 +2184,20 @@ private fun KycScreen(token: String, onBack: () -> Unit) {
         }
     }
 
-    val latest = submissions.firstOrNull()
-    val hasPending = latest?.status == "pending"
-    val alreadyApproved = latest?.status == "approved"
+    val hasPending = submissions.any { it.status == "pending" }
+    val tierEligibleTypes = when {
+        accountTier >= 3 -> emptyList()
+        accountTier == 2 -> documentTypes.filter { it.first == "proof_of_address" }
+        else -> documentTypes.filter { it.first != "proof_of_address" }
+    }
+    val availableTypes = tierEligibleTypes.filterNot { (type, _) ->
+        submissions.any { it.status == "approved" && it.documentType == type }
+    }
+    LaunchedEffect(submissions, initialDocumentType, accountTier) {
+        if (availableTypes.none { it.first == selectedType }) {
+            selectedType = availableTypes.firstOrNull()?.first ?: initialDocumentType
+        }
+    }
     val selectedTypeLabel = documentTypes.first { it.first == selectedType }.second
 
     Column(
@@ -1919,36 +2205,36 @@ private fun KycScreen(token: String, onBack: () -> Unit) {
             .padding(horizontal = 16.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        TextButton(onClick = onBack) { Text("‹  Back to profile", color = Teal) }
-        Text("Identity verification", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text("Submit your own identity document for review by an authorized administrator.",
+        TextButton(onClick = onBack) { Text("‹  Back to account upgrade", color = Teal) }
+        Text("Account verification", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("Submit the requested document for secure review.",
             color = Muted, fontSize = 13.sp)
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
             shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("Your documents are encrypted before secure storage.", color = Ink, fontWeight = FontWeight.SemiBold)
-                Text("Accepted formats: PDF, JPEG, PNG and WebP. Maximum size: 5 MB. Only submit a document belonging to you. A submission is not an approval or a verified badge.",
+                Text("Accepted formats: PDF, JPEG, PNG and WebP. Maximum size: 5 MB. Submit your own document. Approval is manual.",
                     color = Muted, fontSize = 11.sp)
             }
         }
         Text("DOCUMENT TYPE", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        OutlinedButton(onClick = { typeMenuExpanded = true }, enabled = !uploading && !hasPending && !alreadyApproved,
+        OutlinedButton(onClick = { typeMenuExpanded = true }, enabled = !uploading && !hasPending && availableTypes.isNotEmpty(),
             modifier = Modifier.fillMaxWidth()) {
             Text(selectedTypeLabel, color = Ink)
         }
         DropdownMenu(expanded = typeMenuExpanded, onDismissRequest = { typeMenuExpanded = false }) {
-            documentTypes.forEach { (value, label) ->
+            availableTypes.forEach { (value, label) ->
                 DropdownMenuItem(text = { Text(label) }, onClick = {
                     selectedType = value
                     typeMenuExpanded = false
                 })
             }
         }
-        if (!hasPending && !alreadyApproved) {
+        if (!hasPending && availableTypes.any { it.first == selectedType }) {
             OutlinedButton(onClick = {
                 documentPicker.launch(arrayOf("application/pdf", "image/jpeg", "image/png", "image/webp"))
             }, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
-                Text(if (selectedDocument == null) "Choose identity document" else "Choose a different document", color = Ink)
+                Text(if (selectedDocument == null) "Choose verification document" else "Choose a different document", color = Ink)
             }
             if (selectedDocument != null) {
                 Text("Document selected · ${selectedMime ?: "Unknown format"} · ${selectedDocument!!.size / 1024} KB",
@@ -1985,16 +2271,16 @@ private fun KycScreen(token: String, onBack: () -> Unit) {
                 shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("Under review", color = Color(0xFFFFD18A), fontWeight = FontWeight.Bold)
-                    Text("Your latest document is awaiting an administrator's decision. You cannot submit another document while this review is pending.",
+                    Text("Your document is awaiting review. You cannot submit another document while this review is pending.",
                         color = Muted, fontSize = 12.sp)
                 }
             }
-        } else if (alreadyApproved) {
+        } else if (availableTypes.isEmpty()) {
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF123B35)),
                 shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("Identity approved", color = Success, fontWeight = FontWeight.Bold)
-                    Text("An authorized administrator has approved your latest identity submission.",
+                    Text("Verification completed", color = Success, fontWeight = FontWeight.Bold)
+                    Text("All required documents for the available account tiers have been approved.",
                         color = Muted, fontSize = 12.sp)
                 }
             }
@@ -2012,13 +2298,13 @@ private fun KycScreen(token: String, onBack: () -> Unit) {
         } else if (submissions.isEmpty()) {
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
                 shape = RoundedCornerShape(14.dp)) {
-                Text("No identity document submitted yet.", modifier = Modifier.padding(15.dp), color = Muted, fontSize = 12.sp)
+                Text("No verification documents submitted yet.", modifier = Modifier.padding(15.dp), color = Muted, fontSize = 12.sp)
             }
         } else submissions.forEach { submission ->
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
                 shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(documentTypes.firstOrNull { it.first == submission.documentType }?.second ?: "Identity document",
+                    Text(documentTypes.firstOrNull { it.first == submission.documentType }?.second ?: "Verification document",
                         color = Ink, fontWeight = FontWeight.SemiBold)
                     Text("Status: ${submission.status.replaceFirstChar { it.uppercase() }}",
                         color = when (submission.status) {
@@ -2038,7 +2324,7 @@ private fun KycScreen(token: String, onBack: () -> Unit) {
                 }
             }
         }
-        Text("Your identity status changes only after an authorized administrator reviews your document.",
+        Text("Your account tier changes only after an authorized administrator approves your documents.",
             color = Muted, fontSize = 11.sp)
     }
 }
