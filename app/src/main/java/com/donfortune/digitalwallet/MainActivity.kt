@@ -396,16 +396,29 @@ private fun WalletApp() {
                 }
             )
         } else if (biometricLocked) {
-            BiometricLockScreen(onUnlock = {
-                val activity = context as? FragmentActivity
-                if (activity != null && BiometricSecurityStore.canAuthenticate(context)) {
-                    authenticateForMarkPay(activity) { success -> if (success) biometricLocked = false }
-                } else {
+            BiometricLockScreen(
+                onUnlock = {
+                    val activity = context as? FragmentActivity
+                    if (activity != null && BiometricSecurityStore.canAuthenticate(context)) {
+                        authenticateForMarkPay(activity) { success -> if (success) biometricLocked = false }
+                    }
+                },
+                onUsePassword = {
+                    sessionStore.clear()
+                    authToken = null
+                    currentUser = null
+                    profilePhoto = null
+                    profileEmail = ""; profilePhone = ""; profileAddress = ""
+                    accountTier = 1; accountStatus = "active"; accountStatusLoaded = false; accountStatusLoading = false; latestKycStatus = "not_submitted"
+                    isDemoSession = false; balance = 0.0
+                    serverTransactions.clear(); transactions.clear()
                     biometricLocked = false
-                    BiometricSecurityStore.setEnabled(context, false)
                     biometricEnabled = false
+                    BiometricSecurityStore.setEnabled(context, false)
+                    selectedTab = "Home"
+                    sessionRestoreMessage = "Sign in with your account password to continue."
                 }
-            })
+            )
         } else {
         Scaffold(
             containerColor = Canvas,
