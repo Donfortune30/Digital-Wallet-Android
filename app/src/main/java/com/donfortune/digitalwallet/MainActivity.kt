@@ -619,6 +619,7 @@ private fun WalletApp() {
                             }
                         },
                         onManageTransactionPin = { selectedTab = "TransactionPIN" },
+                        onOpenSessions = { if (!isDemoSession) selectedTab = "DeviceSessions" },
                         onOpenAccountUpgrade = { selectedTab = "AccountUpgrade" },
                         profilePhoto = profilePhoto,
                         photoLoading = profilePhotoLoading,
