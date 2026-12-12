@@ -69,13 +69,12 @@ object WalletApi {
     }
 
     suspend fun updateCustomerProfile(token: String, fullName: String, address: String): CustomerProfile {
-        val profile = request(path = "/v1/me/profile", method = "PATCH",
+        val response = request(path = "/v1/me/profile", method = "PATCH",
             body = JSONObject().put("fullName", fullName.trim()).put("address", address.trim()), token = token)
-            .optJSONObject("profile") ?: throw IllegalStateException("The server did not confirm your profile update.")
-        return CustomerProfile(profile.optString("full_name"), profile.optString("email"),
-            profile.optString("phone"), profile.optString("address").takeUnless { it == "null" }.orEmpty(),
-            profile.optInt("account_tier", 1).coerceIn(1, 3), profile.optString("account_status", "active"),
-            profile.optString("latest_kyc_status", "not_submitted").takeUnless { it == "null" } ?: "not_submitted")
+        if (response.optJSONObject("profile") == null) {
+            throw IllegalStateException("The server did not confirm your profile update.")
+        }
+        return getCustomerProfile(token)
     }
 
     suspend fun getTransactionPinStatus(token: String): TransactionPinStatus {
