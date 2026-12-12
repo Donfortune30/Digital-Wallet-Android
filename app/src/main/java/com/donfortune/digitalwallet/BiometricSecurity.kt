@@ -70,7 +70,7 @@ fun authenticateForMarkPay(activity: FragmentActivity, onResult: (Boolean) -> Un
                 BiometricManager.Authenticators.DEVICE_CREDENTIAL
         )
     } else {
-        promptBuilder.setNegativeButtonText("Cancel")
+        promptBuilder.setDeviceCredentialAllowed(true)
     }
     val promptInfo = promptBuilder.build()
     prompt.authenticate(promptInfo)
