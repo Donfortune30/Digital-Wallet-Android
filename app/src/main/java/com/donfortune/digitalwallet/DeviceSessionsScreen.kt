@@ -31,9 +31,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 @Composable
 fun DeviceSessionsScreen(token: String, onBack: () -> Unit) {
@@ -149,7 +150,10 @@ fun DeviceSessionsScreen(token: String, onBack: () -> Unit) {
 
 private fun formatSessionDate(value: String): String {
     return try {
-        DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a")
-            .withZone(ZoneId.systemDefault()).format(Instant.parse(value))
+        val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+        val date: Date = parser.parse(value.take(19)) ?: return "Unavailable"
+        SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(date)
     } catch (_: Exception) { "Unavailable" }
 }
