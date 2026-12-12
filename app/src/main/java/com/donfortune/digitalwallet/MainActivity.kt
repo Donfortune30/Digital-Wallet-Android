@@ -212,6 +212,10 @@ private fun WalletApp() {
     var profileEmail by remember { mutableStateOf("") }
     var profilePhone by remember { mutableStateOf("") }
     var profileAddress by remember { mutableStateOf("") }
+    var accountTier by remember { mutableStateOf(1) }
+    var accountStatus by remember { mutableStateOf("active") }
+    var latestKycStatus by remember { mutableStateOf("not_submitted") }
+    var kycInitialType by remember { mutableStateOf("national_id") }
     var authToken by remember { mutableStateOf<String?>(null) }
     var isDemoSession by remember { mutableStateOf(false) }
     var transactionReceipt by remember { mutableStateOf<TransactionReceipt?>(null) }
@@ -299,16 +303,23 @@ private fun WalletApp() {
 
     LaunchedEffect(authToken, selectedTab, isDemoSession) {
         val token = authToken
-        if (selectedTab == "Profile" && token != null && !isDemoSession) {
+        if (token != null && !isDemoSession) {
             try {
                 val profile = WalletApi.getCustomerProfile(token)
                 currentUser = profile.fullName
                 profileEmail = profile.email
                 profilePhone = profile.phone
                 profileAddress = profile.address
+                accountTier = profile.accountTier
+                accountStatus = profile.accountStatus
+                latestKycStatus = profile.latestKycStatus
             } catch (error: Exception) {
                 sessionRestoreMessage = error.message ?: "Your profile could not be refreshed."
             }
+        } else if (isDemoSession) {
+            accountTier = 1
+            accountStatus = "demo"
+            latestKycStatus = "not_submitted"
         }
     }
 
@@ -368,7 +379,7 @@ private fun WalletApp() {
         Scaffold(
             containerColor = Canvas,
             bottomBar = {
-                if (selectedService == null && transactionReceipt == null && selectedTab !in setOf("Notifications", "KYC", "Beneficiaries", "EditProfile", "ChangePassword")) NavigationBar(containerColor = CardSurface) {
+                if (selectedService == null && transactionReceipt == null && selectedTab !in setOf("Notifications", "KYC", "Beneficiaries", "EditProfile", "ChangePassword", "TransactionPIN", "AccountUpgrade")) NavigationBar(containerColor = CardSurface) {
                     listOf("Home", "Wallet", "Services", "Profile").forEach { item ->
                         NavigationBarItem(
                             selected = selectedTab == item,
@@ -450,6 +461,15 @@ private fun WalletApp() {
                 }
                 else -> when (selectedTab) {
                     "Notifications" -> NotificationsScreen(onBack = { selectedTab = "Home" })
+                    "AccountUpgrade" -> AccountUpgradeScreen(
+                        accountTier = accountTier, accountStatus = accountStatus, latestKycStatus = latestKycStatus,
+                        onBack = { selectedTab = "Profile" },
+                        onOpenIdentity = { kycInitialType = "national_id"; selectedTab = "KYC" },
+                        onOpenAddress = { kycInitialType = "proof_of_address"; selectedTab = "KYC" }
+                    )
+                    "TransactionPIN" -> TransactionPinScreen(
+                        token = authToken!!, onBack = { selectedTab = "Profile" }
+                    )
                     "EditProfile" -> EditProfileScreen(
                         token = authToken!!, fullName = currentUser ?: "", address = profileAddress,
                         onBack = { selectedTab = "Profile" },
@@ -464,12 +484,13 @@ private fun WalletApp() {
                             sessionRestoreMessage = "Your password was changed successfully. Sign in again with your new password."
                         }
                     )
-                    "KYC" -> KycScreen(token = authToken!!, onBack = { selectedTab = "Profile" })
+                    "KYC" -> KycScreen(token = authToken!!, initialDocumentType = kycInitialType, onBack = { selectedTab = "AccountUpgrade" })
                     "Beneficiaries" -> SavedBeneficiariesScreen(token = authToken!!, onBack = { selectedTab = "Profile" })
                     "Home" -> HomeScreen(
                         padding = padding,
                         balance = balance,
                         customerName = currentUser ?: "Customer",
+                        accountTier = accountTier, accountStatus = accountStatus,
                         profilePhoto = profilePhoto,
                         transactions = (serverTransactions + transactions).sortedByDescending { it.dateTime ?: "" },
                         isDemoSession = isDemoSession,
@@ -527,8 +548,11 @@ private fun WalletApp() {
                         padding = padding,
                         customerName = currentUser ?: "Customer",
                         email = profileEmail, phone = profilePhone, address = profileAddress,
+                        accountTier = accountTier, accountStatus = accountStatus, latestKycStatus = latestKycStatus,
                         onEditProfile = { selectedTab = "EditProfile" },
                         onChangePassword = { selectedTab = "ChangePassword" },
+                        onManageTransactionPin = { selectedTab = "TransactionPIN" },
+                        onOpenAccountUpgrade = { selectedTab = "AccountUpgrade" },
                         profilePhoto = profilePhoto,
                         photoLoading = profilePhotoLoading,
                         photoMessage = profilePhotoMessage,
@@ -928,6 +952,8 @@ private fun HomeScreen(
     padding: PaddingValues,
     balance: Double,
     customerName: String,
+    accountTier: Int,
+    accountStatus: String,
     profilePhoto: ImageBitmap?,
     transactions: List<WalletTransaction>,
     isDemoSession: Boolean,
@@ -986,6 +1012,10 @@ private fun HomeScreen(
                 }
                 Text(if (balanceVisible) "₦${formatMoney(balance)}" else "₦ ••••••",
                     color = Ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (isDemoSession) "DEMO ACCOUNT" else "TIER $accountTier · " + accountStatus.uppercase(Locale.ROOT) + " ACCOUNT",
+                    color = Color(0xFFFFC94A), fontSize = 11.sp, fontWeight = FontWeight.Bold
+                )
                 Text(
                     when {
                         isDemoSession -> "Demo balance · not real funds"
@@ -1514,8 +1544,13 @@ private fun ProfileScreen(
     email: String,
     phone: String,
     address: String,
+    accountTier: Int,
+    accountStatus: String,
+    latestKycStatus: String,
     onEditProfile: () -> Unit,
     onChangePassword: () -> Unit,
+    onManageTransactionPin: () -> Unit,
+    onOpenAccountUpgrade: () -> Unit,
     profilePhoto: ImageBitmap?,
     photoLoading: Boolean,
     photoMessage: String?,
@@ -1835,7 +1870,7 @@ private fun SavedBeneficiariesScreen(token: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun KycScreen(token: String, onBack: () -> Unit) {
+private fun KycScreen(token: String, initialDocumentType: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val documentTypes = listOf(
@@ -1844,7 +1879,7 @@ private fun KycScreen(token: String, onBack: () -> Unit) {
         "drivers_license" to "Driver's licence",
         "voters_card" to "Voter's card"
     )
-    var selectedType by remember { mutableStateOf("national_id") }
+    var selectedType by remember(initialDocumentType) { mutableStateOf(initialDocumentType) }
     var typeMenuExpanded by remember { mutableStateOf(false) }
     var selectedDocument by remember { mutableStateOf<ByteArray?>(null) }
     var selectedMime by remember { mutableStateOf<String?>(null) }
