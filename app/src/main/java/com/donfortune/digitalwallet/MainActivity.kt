@@ -616,6 +616,179 @@ private fun WalletApp() {
 
 
 @Composable
+private fun AccountUpgradeScreen(
+    accountTier: Int,
+    accountStatus: String,
+    latestKycStatus: String,
+    onBack: () -> Unit,
+    onOpenIdentity: () -> Unit,
+    onOpenAddress: () -> Unit
+) {
+    val reviewPending = latestKycStatus == "pending"
+    Column(Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        TextButton(onClick = onBack) { Text("‹  Back to profile", color = Teal) }
+        Text("Wallet account upgrade", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF062543)),
+            shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("CURRENT ACCOUNT", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("Tier $accountTier", color = Color(0xFFFFC94A), fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text(accountStatus.replaceFirstChar { it.uppercase() }, color = Success, fontSize = 12.sp)
+                if (reviewPending) Text("Your latest verification document is under review.", color = Color(0xFFFFD18A), fontSize = 12.sp)
+                else if (latestKycStatus == "rejected") Text("Your latest verification submission was not approved. Review the administrator's feedback and submit again.", color = Color(0xFFFFB4B4), fontSize = 12.sp)
+            }
+        }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+            shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("Tier 1 · Basic", color = Ink, fontWeight = FontWeight.Bold)
+                Text("Available after account registration.", color = Muted, fontSize = 12.sp)
+                Text(if (accountTier >= 1) "Completed" else "Not active", color = Success, fontSize = 12.sp)
+            }
+        }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+            shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("Tier 2 · Identity verified", color = Ink, fontWeight = FontWeight.Bold)
+                Text("Requires an identity document approved by MarkPay's authorized review team.", color = Muted, fontSize = 12.sp)
+                if (accountTier >= 2) {
+                    Text("Completed", color = Success, fontSize = 12.sp)
+                } else {
+                    Button(onClick = onOpenIdentity, enabled = !reviewPending, modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Teal)) {
+                        Text(if (reviewPending) "Verification pending" else "Verify identity", color = Color.White)
+                    }
+                }
+            }
+        }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+            shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("Tier 3 · Enhanced verification", color = Ink, fontWeight = FontWeight.Bold)
+                Text("Requires approved identity verification and an approved proof-of-address document.", color = Muted, fontSize = 12.sp)
+                when {
+                    accountTier >= 3 -> Text("Completed", color = Success, fontSize = 12.sp)
+                    accountTier < 2 -> Text("Complete Tier 2 first.", color = Muted, fontSize = 12.sp)
+                    reviewPending -> Text("Your latest verification is under review.", color = Color(0xFFFFD18A), fontSize = 12.sp)
+                    else -> Button(onClick = onOpenAddress, modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Teal)) {
+                        Text("Verify address", color = Color.White)
+                    }
+                }
+            }
+        }
+        Text("Your tier changes only after the required documents have been reviewed and approved. No account limits are displayed until MarkPay's approved tier rules are configured.",
+            color = Muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun TransactionPinScreen(token: String, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var status by remember { mutableStateOf<TransactionPinStatus?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var saving by remember { mutableStateOf(false) }
+    var currentPassword by remember { mutableStateOf("") }
+    var currentPin by remember { mutableStateOf("") }
+    var newPin by remember { mutableStateOf("") }
+    var confirmPin by remember { mutableStateOf("") }
+    var resetWithPassword by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    suspend fun refreshStatus() {
+        loading = true
+        try {
+            status = WalletApi.getTransactionPinStatus(token)
+        } catch (failure: Exception) {
+            error = failure.message ?: "Transaction PIN status could not be loaded."
+        } finally { loading = false }
+    }
+    LaunchedEffect(token) { refreshStatus() }
+
+    Column(Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        TextButton(onClick = onBack) { Text("‹  Back to profile", color = Teal) }
+        Text("Transaction PIN", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        if (loading && status == null) {
+            Text("Loading security status…", color = Muted, fontSize = 12.sp)
+        } else {
+            val isSet = status?.isSet == true
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+                shape = RoundedCornerShape(15.dp)) {
+                Row(Modifier.fillMaxWidth().padding(15.dp), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("PIN status", color = Ink, fontWeight = FontWeight.SemiBold)
+                    Text(if (isSet) "SET" else "NOT SET", color = if (isSet) Success else Color(0xFFFFD18A),
+                        fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+            }
+            if (status?.isLocked == true) {
+                Text("PIN verification is temporarily locked after repeated incorrect attempts. Reset it using your account password.",
+                    color = Color(0xFFFFD18A), fontSize = 12.sp)
+                resetWithPassword = true
+            }
+            if (!isSet || resetWithPassword) {
+                OutlinedTextField(value = currentPassword, onValueChange = { currentPassword = it; error = null },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("Account password") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation())
+            } else {
+                OutlinedTextField(value = currentPin, onValueChange = { currentPin = it.filter(Char::isDigit).take(6); error = null },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("Current transaction PIN") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    visualTransformation = PasswordVisualTransformation())
+            }
+            OutlinedTextField(value = newPin, onValueChange = { newPin = it.filter(Char::isDigit).take(6); error = null },
+                modifier = Modifier.fillMaxWidth(), label = { Text(if (isSet) "New transaction PIN" else "Create six-digit PIN") },
+                singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                visualTransformation = PasswordVisualTransformation())
+            OutlinedTextField(value = confirmPin, onValueChange = { confirmPin = it.filter(Char::isDigit).take(6); error = null },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Confirm new PIN") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                visualTransformation = PasswordVisualTransformation())
+            if (isSet && !status!!.isLocked) {
+                TextButton(onClick = { resetWithPassword = !resetWithPassword; error = null; currentPassword = ""; currentPin = "" }) {
+                    Text(if (resetWithPassword) "Use current PIN" else "Forgot PIN? Reset with account password", color = Teal)
+                }
+            }
+            error?.let { Text(it, color = Color(0xFFFFB4B4), fontSize = 12.sp) }
+            message?.let { Text(it, color = Success, fontSize = 12.sp) }
+            Button(onClick = {
+                when {
+                    !isSet && currentPassword.isBlank() -> error = "Enter your account password."
+                    isSet && resetWithPassword && currentPassword.isBlank() -> error = "Enter your account password."
+                    isSet && !resetWithPassword && currentPin.length != 6 -> error = "Enter your current six-digit PIN."
+                    newPin.length != 6 -> error = "Your new PIN must contain six digits."
+                    newPin != confirmPin -> error = "The new PINs do not match."
+                    currentPin == newPin && !resetWithPassword -> error = "Choose a different PIN."
+                    else -> {
+                        saving = true; error = null; message = null
+                        scope.launch {
+                            try {
+                                when {
+                                    !isSet -> WalletApi.createTransactionPin(token, currentPassword, newPin)
+                                    resetWithPassword -> WalletApi.resetTransactionPin(token, currentPassword, newPin)
+                                    else -> WalletApi.changeTransactionPin(token, currentPin, newPin)
+                                }
+                                currentPassword = ""; currentPin = ""; newPin = ""; confirmPin = ""; resetWithPassword = false
+                                message = "Transaction PIN updated successfully."
+                                refreshStatus()
+                            } catch (failure: Exception) {
+                                error = failure.message ?: "Transaction PIN could not be updated."
+                            } finally { saving = false }
+                        }
+                    }
+                }
+            }, enabled = !saving && !loading, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Teal)) {
+                Text(if (saving) "Updating…" else if (isSet) "Update transaction PIN" else "Create transaction PIN", color = Color.White)
+            }
+        }
+    }
+}
+
+@Composable
 private fun EditProfileScreen(token: String, fullName: String, address: String, onBack: () -> Unit, onSaved: (CustomerProfile) -> Unit) {
     val scope = rememberCoroutineScope()
     var name by remember(fullName) { mutableStateOf(fullName) }
