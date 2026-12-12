@@ -38,6 +38,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -348,7 +349,7 @@ private fun WalletApp() {
         Scaffold(
             containerColor = Canvas,
             bottomBar = {
-                if (selectedService == null && transactionReceipt == null && selectedTab !in setOf("Notifications", "KYC")) NavigationBar(containerColor = CardSurface) {
+                if (selectedService == null && transactionReceipt == null && selectedTab !in setOf("Notifications", "KYC", "Beneficiaries")) NavigationBar(containerColor = CardSurface) {
                     listOf("Home", "Wallet", "Services", "Profile").forEach { item ->
                         NavigationBarItem(
                             selected = selectedTab == item,
@@ -431,6 +432,7 @@ private fun WalletApp() {
                 else -> when (selectedTab) {
                     "Notifications" -> NotificationsScreen(onBack = { selectedTab = "Home" })
                     "KYC" -> KycScreen(token = authToken!!, onBack = { selectedTab = "Profile" })
+                    "Beneficiaries" -> SavedBeneficiariesScreen(token = authToken!!, onBack = { selectedTab = "Profile" })
                     "Home" -> HomeScreen(
                         padding = padding,
                         balance = balance,
@@ -530,6 +532,7 @@ private fun WalletApp() {
                         },
                         kycEnabled = !isDemoSession,
                         onOpenKyc = { if (!isDemoSession) selectedTab = "KYC" },
+                        onOpenBeneficiaries = { if (!isDemoSession) selectedTab = "Beneficiaries" },
                         onLogout = {
                             sessionStore.clear()
                             authToken = null
@@ -1410,6 +1413,7 @@ private fun ProfileScreen(
     onRemovePhoto: () -> Unit,
     kycEnabled: Boolean,
     onOpenKyc: () -> Unit,
+    onOpenBeneficiaries: () -> Unit,
     onLogout: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1482,6 +1486,18 @@ private fun ProfileScreen(
             Text(message, color = if (message.contains("updated") || message.contains("removed")) Success else Color(0xFFFFB4B4),
                 fontSize = 12.sp)
         }
+        Text("SAVED BENEFICIARIES", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+            shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Saved bank accounts", color = Ink, fontWeight = FontWeight.SemiBold)
+                Text("Save a verified beneficiary only when you choose. Account numbers are encrypted and shown masked.", color = Muted, fontSize = 12.sp)
+                Button(onClick = onOpenBeneficiaries, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Teal)) {
+                    Text("Manage saved beneficiaries", color = Color.White)
+                }
+            }
+        }
         Text("IDENTITY VERIFICATION", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
             shape = RoundedCornerShape(16.dp)) {
@@ -1522,6 +1538,184 @@ private fun ProfileScreen(
         }
         Text("MARKPAY · Your wallet, simply managed", modifier = Modifier.fillMaxWidth(),
             color = Muted, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun SavedBeneficiariesScreen(token: String, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var banks by remember { mutableStateOf<List<BankOption>>(emptyList()) }
+    var saved by remember { mutableStateOf<List<SavedBeneficiary>>(emptyList()) }
+    var bankQuery by remember { mutableStateOf("") }
+    var selectedBank by remember { mutableStateOf<BankOption?>(null) }
+    var accountNumber by remember { mutableStateOf("") }
+    var verifiedName by remember { mutableStateOf<String?>(null) }
+    var consent by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
+    var verifying by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    suspend fun refresh() {
+        loading = true
+        try {
+            banks = WalletApi.getBanks(token)
+            saved = WalletApi.getSavedBeneficiaries(token)
+            error = null
+        } catch (failure: Exception) {
+            error = failure.message ?: "Saved beneficiaries could not be loaded."
+        } finally { loading = false }
+    }
+    LaunchedEffect(token) { refresh() }
+
+    val matchingBanks = if (bankQuery.isBlank()) emptyList() else banks
+        .filter { it.name.contains(bankQuery.trim(), ignoreCase = true) }
+        .sortedBy { it.name.lowercase(Locale.ROOT) }.take(7)
+
+    Column(
+        Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp)
+    ) {
+        TextButton(onClick = onBack) { Text("‹  Back to profile", color = Teal) }
+        Text("Saved beneficiaries", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("Save a bank account for easier selection later. Saving does not send money or authorize a payout.",
+            color = Muted, fontSize = 12.sp)
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+            shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("ADD A VERIFIED BANK ACCOUNT", color = Ink, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                OutlinedTextField(
+                    value = bankQuery,
+                    onValueChange = { value ->
+                        bankQuery = value
+                        selectedBank = null
+                        verifiedName = null
+                        consent = false
+                        message = null
+                    },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("Search bank") }, singleLine = true
+                )
+                matchingBanks.forEach { bank ->
+                    TextButton(onClick = {
+                        selectedBank = bank
+                        bankQuery = bank.name
+                        verifiedName = null
+                        consent = false
+                        message = null
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text(bank.name, color = Ink, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+                if (selectedBank != null) {
+                    Text("Selected bank: ${selectedBank!!.name}", color = Success, fontSize = 12.sp)
+                }
+                OutlinedTextField(
+                    value = accountNumber,
+                    onValueChange = { value ->
+                        accountNumber = value.filter(Char::isDigit).take(10)
+                        verifiedName = null
+                        consent = false
+                        message = null
+                    },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("10-digit account number") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                )
+                Button(
+                    onClick = {
+                        val bank = selectedBank
+                        if (bank != null && accountNumber.length == 10) scope.launch {
+                            verifying = true
+                            error = null
+                            verifiedName = null
+                            try {
+                                verifiedName = WalletApi.resolveBankAccount(token, accountNumber, bank.code).accountName
+                            } catch (failure: Exception) {
+                                error = failure.message ?: "Account verification failed."
+                            } finally { verifying = false }
+                        }
+                    },
+                    enabled = !verifying && selectedBank != null && accountNumber.length == 10,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Teal)
+                ) { Text(if (verifying) "Verifying with Monnify…" else "Verify account", color = Color.White) }
+                if (verifiedName != null) {
+                    Text("Verified account name", color = Muted, fontSize = 11.sp)
+                    Text(verifiedName!!, color = Success, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = consent, onCheckedChange = { consent = it })
+                        Text("I choose to save this verified beneficiary to my account.", color = Ink, fontSize = 12.sp)
+                    }
+                    Text("The account will not be saved unless you select this option and tap Save beneficiary.",
+                        color = Muted, fontSize = 11.sp)
+                    Button(
+                        onClick = {
+                            val bank = selectedBank
+                            if (bank != null && consent) scope.launch {
+                                saving = true
+                                error = null
+                                message = null
+                                try {
+                                    WalletApi.saveBeneficiary(token, accountNumber, bank)
+                                    message = "Verified beneficiary saved successfully."
+                                    accountNumber = ""
+                                    bankQuery = ""
+                                    selectedBank = null
+                                    verifiedName = null
+                                    consent = false
+                                    saved = WalletApi.getSavedBeneficiaries(token)
+                                } catch (failure: Exception) {
+                                    error = failure.message ?: "Beneficiary could not be saved."
+                                } finally { saving = false }
+                            }
+                        },
+                        enabled = consent && !saving,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Teal)
+                    ) { Text(if (saving) "Saving securely…" else "Save beneficiary", color = Color.White) }
+                }
+            }
+        }
+        message?.let { Text(it, color = Success, fontSize = 12.sp) }
+        error?.let { Text(it, color = Color(0xFFFFB4B4), fontSize = 12.sp) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("YOUR SAVED ACCOUNTS", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            TextButton(onClick = { scope.launch { refresh() } }, enabled = !loading) {
+                Text(if (loading) "Loading…" else "Refresh", color = Teal)
+            }
+        }
+        if (loading && saved.isEmpty()) {
+            Text("Loading saved beneficiaries…", color = Muted, fontSize = 12.sp)
+        } else if (saved.isEmpty()) {
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+                shape = RoundedCornerShape(14.dp)) {
+                Text("You have not saved any beneficiaries yet.", modifier = Modifier.padding(15.dp), color = Muted, fontSize = 12.sp)
+            }
+        } else saved.forEach { beneficiary ->
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+                shape = RoundedCornerShape(14.dp)) {
+                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(beneficiary.accountName, color = Ink, fontWeight = FontWeight.Bold)
+                    Text(beneficiary.bankName, color = Muted, fontSize = 12.sp)
+                    Text(beneficiary.maskedAccountNumber, color = Muted, fontSize = 12.sp)
+                    TextButton(onClick = {
+                        scope.launch {
+                            try {
+                                WalletApi.deleteSavedBeneficiary(token, beneficiary.id)
+                                saved = saved.filterNot { it.id == beneficiary.id }
+                                message = "Saved beneficiary deleted."
+                                error = null
+                            } catch (failure: Exception) {
+                                error = failure.message ?: "Beneficiary could not be deleted."
+                            }
+                        }
+                    }) { Text("Delete beneficiary", color = Color(0xFFFFB4B4)) }
+                }
+            }
+        }
+        Text("Account numbers are encrypted on the server. Only the last four digits are returned for display. A saved beneficiary is not a payment instruction.",
+            color = Muted, fontSize = 11.sp)
     }
 }
 
