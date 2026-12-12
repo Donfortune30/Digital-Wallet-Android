@@ -942,7 +942,7 @@ private fun TransactionReceiptScreen(
 }
 
 private fun createReceiptImage(context: android.content.Context, receipt: TransactionReceipt): Uri {
-    val width = 1080; val height = 1480
+    val width = 1080; val height = 1900
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = NativeCanvas(bitmap)
     val navy = android.graphics.Color.rgb(7, 20, 38)
@@ -1009,9 +1009,9 @@ private fun createReceiptImage(context: android.content.Context, receipt: Transa
     canvas.drawLine(100f, y - 8f, 980f, y - 8f, divider)
     y += 35f
     drawText("IMPORTANT NOTE", 100f, y, 21f, muted, true)
-    drawWrapped(receipt.note, 100f, y + 48f, 880f, 24f, white)
-    drawText("Thank you for using MarkPay", 100f, 1360f, 25f, orange, true)
-    drawText("Keep this receipt for your records.", 100f, 1400f, 19f, muted)
+    val noteEnd = drawWrapped(receipt.note, 100f, y + 48f, 880f, 24f, white)
+    drawText("Thank you for using MarkPay", 100f, noteEnd + 90f, 25f, orange, true)
+    drawText("Keep this receipt for your records.", 100f, noteEnd + 130f, 19f, muted)
     val directory = File(context.cacheDir, "receipts").apply { mkdirs() }
     val file = File(directory, "markpay-receipt-${System.currentTimeMillis()}.png")
     FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
