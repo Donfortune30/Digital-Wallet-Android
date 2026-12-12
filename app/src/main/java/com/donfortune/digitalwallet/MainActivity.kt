@@ -14,6 +14,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.ByteArrayOutputStream
 import androidx.fragment.app.FragmentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
@@ -251,6 +252,21 @@ private fun WalletApp() {
     var biometricEnabled by remember { mutableStateOf(BiometricSecurityStore.isEnabled(context)) }
     var biometricLocked by remember { mutableStateOf(false) }
     var transactionReceipt by remember { mutableStateOf<TransactionReceipt?>(null) }
+
+    BackHandler(enabled = transactionReceipt != null || selectedService != null || selectedTab !in setOf("Home", "Wallet", "Services", "Profile")) {
+        when {
+            transactionReceipt != null -> transactionReceipt = null
+            selectedService != null -> selectedService = null
+            selectedTab == "Settings" -> selectedTab = "More"
+            selectedTab == "More" -> selectedTab = "Profile"
+            selectedTab == "Notifications" -> selectedTab = "Home"
+            selectedTab == "KYC" -> selectedTab = "AccountUpgrade"
+            selectedTab in setOf("HelpCenter", "EditProfile", "ChangePassword", "TransactionPIN", "DeviceSessions", "Beneficiaries", "AccountUpgrade") -> selectedTab = "Profile"
+            else -> selectedTab = "Home"
+        }
+    }
+
+
     var isRestoringSession by remember { mutableStateOf(true) }
     var sessionRestoreMessage by remember { mutableStateOf<String?>(null) }
     var initialRestoreComplete by remember { mutableStateOf(false) }
@@ -762,30 +778,30 @@ private fun AccountUpgradeScreen(
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
             shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("CURRENT ACCOUNT", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("CURRENT ACCOUNT", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(if (accountStatusLoaded) "Tier $accountTier" else "Account status unavailable", color = Color(0xFFFFC94A), fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text(if (accountStatusLoaded) accountStatus.replaceFirstChar { it.uppercase() } else "Please refresh your profile", color = if (accountStatusLoaded && accountStatus == "active") Success else Muted, fontSize = 12.sp)
-                if (reviewPending) Text("Your latest verification document is under review.", color = Color(0xFFFFD18A), fontSize = 12.sp)
-                else if (latestKycStatus == "rejected") Text("Your latest verification submission was not approved. Review the administrator's feedback and submit again.", color = Color(0xFFFFB4B4), fontSize = 12.sp)
+                Text(if (accountStatusLoaded) accountStatus.replaceFirstChar { it.uppercase() } else "Please refresh your profile", color = if (accountStatusLoaded && accountStatus == "active") Success else Muted, fontSize = 13.sp)
+                if (reviewPending) Text("Your latest verification document is under review.", color = Color(0xFFFFD18A), fontSize = 13.sp)
+                else if (latestKycStatus == "rejected") Text("Your latest verification submission was not approved. Review the administrator's feedback and submit again.", color = Color(0xFFFFB4B4), fontSize = 13.sp)
             }
         }
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
             shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("Tier 1 · Basic", color = Ink, fontWeight = FontWeight.Bold)
-                Text("Available after account registration.", color = Muted, fontSize = 12.sp)
-                Text(if (!accountStatusLoaded) "Checking status…" else if (accountTier >= 1) "Completed" else "Not active", color = if (accountStatusLoaded) Success else Muted, fontSize = 12.sp)
+                Text("Available after account registration.", color = Muted, fontSize = 13.sp)
+                Text(if (!accountStatusLoaded) "Checking status…" else if (accountTier >= 1) "Completed" else "Not active", color = if (accountStatusLoaded) Success else Muted, fontSize = 13.sp)
             }
         }
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
             shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("Tier 2 · Identity verified", color = Ink, fontWeight = FontWeight.Bold)
-                Text("Requires an identity document approved by MarkPay's authorized review team.", color = Muted, fontSize = 12.sp)
+                Text("Requires an identity document approved by MarkPay's authorized review team.", color = Muted, fontSize = 13.sp)
                 if (!accountStatusLoaded) {
-                    Text("Checking account status…", color = Muted, fontSize = 12.sp)
+                    Text("Checking account status…", color = Muted, fontSize = 13.sp)
                 } else if (accountTier >= 2) {
-                    Text("Completed", color = Success, fontSize = 12.sp)
+                    Text("Completed", color = Success, fontSize = 13.sp)
                 } else {
                     Button(onClick = onOpenIdentity, enabled = !reviewPending, modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = Teal)) {
@@ -798,12 +814,12 @@ private fun AccountUpgradeScreen(
             shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("Tier 3 · Enhanced verification", color = Ink, fontWeight = FontWeight.Bold)
-                Text("Requires approved identity verification and an approved proof-of-address document.", color = Muted, fontSize = 12.sp)
+                Text("Requires approved identity verification and an approved proof-of-address document.", color = Muted, fontSize = 13.sp)
                 when {
-                    !accountStatusLoaded -> Text("Checking account status…", color = Muted, fontSize = 12.sp)
-                    accountTier >= 3 -> Text("Completed", color = Success, fontSize = 12.sp)
-                    accountTier < 2 -> Text("Complete Tier 2 first.", color = Muted, fontSize = 12.sp)
-                    reviewPending -> Text("Your latest verification is under review.", color = Color(0xFFFFD18A), fontSize = 12.sp)
+                    !accountStatusLoaded -> Text("Checking account status…", color = Muted, fontSize = 13.sp)
+                    accountTier >= 3 -> Text("Completed", color = Success, fontSize = 13.sp)
+                    accountTier < 2 -> Text("Complete Tier 2 first.", color = Muted, fontSize = 13.sp)
+                    reviewPending -> Text("Your latest verification is under review.", color = Color(0xFFFFD18A), fontSize = 13.sp)
                     else -> Button(onClick = onOpenAddress, enabled = accountStatusLoaded, modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = Teal)) {
                         Text("Verify address", color = Color.White)
@@ -812,7 +828,7 @@ private fun AccountUpgradeScreen(
             }
         }
         Text("Your tier changes only after the required documents have been reviewed and approved. No account limits are displayed until MarkPay's approved tier rules are configured.",
-            color = Muted, fontSize = 11.sp)
+            color = Muted, fontSize = 13.sp)
     }
 }
 
@@ -840,7 +856,9 @@ private fun TransactionPinScreen(token: String, onBack: () -> Unit) {
         } finally { loading = false }
     }
     LaunchedEffect(token) { refreshStatus() }
-    LaunchedEffect(status?.isLocked) { if (status?.isLocked == true) resetWithPassword = true }
+    LaunchedEffect(status?.isLocked, status?.pinDigits) {
+        if (status?.isLocked == true || status?.pinDigits == 6) resetWithPassword = true
+    }
 
     Column(Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp)) {
@@ -848,7 +866,7 @@ private fun TransactionPinScreen(token: String, onBack: () -> Unit) {
         Text("Transaction PIN", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         if (status == null) {
             Text(if (loading) "Loading security status…" else error ?: "Transaction PIN status is unavailable.",
-                color = if (loading) Muted else Color(0xFFFFB4B4), fontSize = 12.sp)
+                color = if (loading) Muted else Color(0xFFFFB4B4), fontSize = 13.sp)
             if (!loading) TextButton(onClick = { scope.launch { refreshStatus() } }) {
                 Text("Try again", color = Teal)
             }
@@ -860,44 +878,48 @@ private fun TransactionPinScreen(token: String, onBack: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically) {
                     Text("PIN status", color = Ink, fontWeight = FontWeight.SemiBold)
                     Text(if (isSet) "SET" else "NOT SET", color = if (isSet) Success else Color(0xFFFFD18A),
-                        fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
+            }
+            if (status?.pinDigits == 6) {
+                Text("Your previous PIN has six digits. Reset it once with your account password to switch securely to a four-digit PIN.",
+                    color = Color(0xFFFFD18A), fontSize = 13.sp)
             }
             if (status?.isLocked == true) {
                 Text("PIN verification is temporarily locked after repeated incorrect attempts. Reset it using your account password.",
-                    color = Color(0xFFFFD18A), fontSize = 12.sp)
+                    color = Color(0xFFFFD18A), fontSize = 13.sp)
             }
             if (!isSet || resetWithPassword) {
                 OutlinedTextField(value = currentPassword, onValueChange = { currentPassword = it; error = null },
                     modifier = Modifier.fillMaxWidth(), label = { Text("Account password") }, singleLine = true,
                     visualTransformation = PasswordVisualTransformation())
             } else {
-                OutlinedTextField(value = currentPin, onValueChange = { currentPin = it.filter(Char::isDigit).take(6); error = null },
+                OutlinedTextField(value = currentPin, onValueChange = { currentPin = it.filter(Char::isDigit).take(4); error = null },
                     modifier = Modifier.fillMaxWidth(), label = { Text("Current transaction PIN") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     visualTransformation = PasswordVisualTransformation())
             }
-            OutlinedTextField(value = newPin, onValueChange = { newPin = it.filter(Char::isDigit).take(6); error = null },
-                modifier = Modifier.fillMaxWidth(), label = { Text(if (isSet) "New transaction PIN" else "Create six-digit PIN") },
+            OutlinedTextField(value = newPin, onValueChange = { newPin = it.filter(Char::isDigit).take(4); error = null },
+                modifier = Modifier.fillMaxWidth(), label = { Text(if (isSet) "New transaction PIN" else "Create four-digit PIN") },
                 singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 visualTransformation = PasswordVisualTransformation())
-            OutlinedTextField(value = confirmPin, onValueChange = { confirmPin = it.filter(Char::isDigit).take(6); error = null },
+            OutlinedTextField(value = confirmPin, onValueChange = { confirmPin = it.filter(Char::isDigit).take(4); error = null },
                 modifier = Modifier.fillMaxWidth(), label = { Text("Confirm new PIN") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 visualTransformation = PasswordVisualTransformation())
-            if (isSet && !status!!.isLocked) {
+            if (isSet && status!!.pinDigits != 6 && !status!!.isLocked) {
                 TextButton(onClick = { resetWithPassword = !resetWithPassword; error = null; currentPassword = ""; currentPin = "" }) {
                     Text(if (resetWithPassword) "Use current PIN" else "Forgot PIN? Reset with account password", color = Teal)
                 }
             }
-            error?.let { Text(it, color = Color(0xFFFFB4B4), fontSize = 12.sp) }
-            message?.let { Text(it, color = Success, fontSize = 12.sp) }
+            error?.let { Text(it, color = Color(0xFFFFB4B4), fontSize = 13.sp) }
+            message?.let { Text(it, color = Success, fontSize = 13.sp) }
             Button(onClick = {
                 when {
                     !isSet && currentPassword.isBlank() -> error = "Enter your account password."
                     isSet && resetWithPassword && currentPassword.isBlank() -> error = "Enter your account password."
-                    isSet && !resetWithPassword && !WalletValidation.isValidTransactionPin(currentPin) -> error = "Enter your current six-digit PIN."
-                    !WalletValidation.isValidTransactionPin(newPin) -> error = "Your new PIN must contain six digits."
+                    isSet && !resetWithPassword && !WalletValidation.isValidTransactionPin(currentPin) -> error = "Enter your current four-digit PIN."
+                    !WalletValidation.isValidTransactionPin(newPin) -> error = "Your new PIN must contain four digits."
                     newPin != confirmPin -> error = "The new PINs do not match."
                     currentPin == newPin && !resetWithPassword -> error = "Choose a different PIN."
                     else -> {
@@ -937,11 +959,11 @@ private fun EditProfileScreen(token: String, fullName: String, address: String, 
     Column(Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         TextButton(onClick = onBack) { Text("‹  Back to profile", color = Teal) }
         Text("Edit profile", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text("Update your personal details. Login email and phone number are protected and cannot be changed without a separate verification process.", color = Muted, fontSize = 12.sp)
+        Text("Update your personal details. Login email and phone number are protected and cannot be changed without a separate verification process.", color = Muted, fontSize = 13.sp)
         OutlinedTextField(value = name, onValueChange = { name = it.take(100); error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Full name") }, singleLine = true)
         OutlinedTextField(value = addressText, onValueChange = { addressText = it.take(300); error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Home address") }, minLines = 2)
-        error?.let { Text(it, color = Color(0xFFFFB4B4), fontSize = 12.sp) }
-        message?.let { Text(it, color = Success, fontSize = 12.sp) }
+        error?.let { Text(it, color = Color(0xFFFFB4B4), fontSize = 13.sp) }
+        message?.let { Text(it, color = Success, fontSize = 13.sp) }
         Button(onClick = {
             if (name.trim().length < 2) { error = "Enter your full name."; return@Button }
             saving = true; error = null; message = null
@@ -970,11 +992,11 @@ private fun ChangePasswordScreen(token: String, onBack: () -> Unit, onPasswordCh
     Column(Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         TextButton(onClick = onBack) { Text("‹  Back to profile", color = Teal) }
         Text("Change password", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text("Use 10 to 72 characters with letters and numbers. Changing your password signs out all active sessions, including this device.", color = Muted, fontSize = 12.sp)
+        Text("Use 10 to 72 characters with letters and numbers. Changing your password signs out all active sessions, including this device.", color = Muted, fontSize = 13.sp)
         OutlinedTextField(value = currentPassword, onValueChange = { currentPassword = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Current password") }, singleLine = true, visualTransformation = if (showCurrent) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { showCurrent = !showCurrent }) { Text(if (showCurrent) "Hide" else "Show") } })
         OutlinedTextField(value = newPassword, onValueChange = { newPassword = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("New password") }, singleLine = true, visualTransformation = if (showNew) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { showNew = !showNew }) { Text(if (showNew) "Hide" else "Show") } })
         OutlinedTextField(value = confirmPassword, onValueChange = { confirmPassword = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Confirm new password") }, singleLine = true, visualTransformation = if (showConfirm) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { showConfirm = !showConfirm }) { Text(if (showConfirm) "Hide" else "Show") } })
-        error?.let { Text(it, color = Color(0xFFFFB4B4), fontSize = 12.sp) }
+        error?.let { Text(it, color = Color(0xFFFFB4B4), fontSize = 13.sp) }
         Button(onClick = {
             when {
                 currentPassword.isBlank() -> error = "Enter your current password."
@@ -1014,7 +1036,7 @@ private fun TransactionReceiptScreen(
             Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(if (isSuccess) "✓" else "!", color = if (isSuccess) Success else Color(0xFFFFB347), fontSize = 32.sp)
-                Text(if (isSuccess) "TRANSACTION SUCCESSFUL" else "TRANSACTION STATUS", color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(if (isSuccess) "TRANSACTION SUCCESSFUL" else "TRANSACTION STATUS", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text("₦${formatMoney(receipt.amount)}", color = Ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                 Text(receipt.transactionType, color = Muted, fontSize = 13.sp)
             }
@@ -1030,7 +1052,7 @@ private fun TransactionReceiptScreen(
             }
         }
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface)) {
-            Text(receipt.note, modifier = Modifier.padding(16.dp), color = Muted, fontSize = 12.sp)
+            Text(receipt.note, modifier = Modifier.padding(16.dp), color = Muted, fontSize = 13.sp)
         }
         Button(
             onClick = {
@@ -1046,7 +1068,7 @@ private fun TransactionReceiptScreen(
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = Teal)
         ) { Text("Share receipt", color = Color.White) }
-        Text("Keep this receipt for your records.", color = Muted, fontSize = 11.sp)
+        Text("Keep this receipt for your records.", color = Muted, fontSize = 13.sp)
     }
 }
 
@@ -1172,7 +1194,7 @@ private fun NotificationsScreen(
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(if (unreadCount == 1) "1 unread notification" else "$unreadCount unread notifications",
-                color = Muted, fontSize = 12.sp)
+                color = Muted, fontSize = 13.sp)
             if (unreadCount > 0 && token != null) {
                 TextButton(enabled = !updating, onClick = {
                     scope.launch {
@@ -1186,10 +1208,10 @@ private fun NotificationsScreen(
                             error = failure.message ?: "Could not update notifications."
                         } finally { updating = false }
                     }
-                }) { Text(if (updating) "Updating…" else "Mark all as read", color = Teal, fontSize = 12.sp) }
+                }) { Text(if (updating) "Updating…" else "Mark all as read", color = Teal, fontSize = 13.sp) }
             }
         }
-        if (error != null) Text(error!!, color = Color(0xFFFFB4B4), fontSize = 12.sp)
+        if (error != null) Text(error!!, color = Color(0xFFFFB4B4), fontSize = 13.sp)
         if (loading && notifications.isEmpty()) {
             Text("Loading notifications…", color = Muted, fontSize = 13.sp)
         } else if (notifications.isEmpty()) {
@@ -1213,13 +1235,13 @@ private fun NotificationsScreen(
                         Text(item.title, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f))
                         if (item.readAt == null) {
-                            Text("NEW", color = Color(0xFFFFB45E), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text("NEW", color = Color(0xFFFFB45E), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                     Text(item.message, color = Muted, fontSize = 13.sp)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(item.createdAt.replace('T', ' ').take(16), color = Muted, fontSize = 10.sp)
+                        Text(item.createdAt.replace('T', ' ').take(16), color = Muted, fontSize = 13.sp)
                         if (item.readAt == null && token != null) {
                             TextButton(enabled = !updating, onClick = {
                                 scope.launch {
@@ -1233,7 +1255,7 @@ private fun NotificationsScreen(
                                         error = failure.message ?: "Could not update notification."
                                     } finally { updating = false }
                                 }
-                            }) { Text("Mark as read", color = Teal, fontSize = 11.sp) }
+                            }) { Text("Mark as read", color = Teal, fontSize = 13.sp) }
                         }
                     }
                 }
@@ -1244,8 +1266,8 @@ private fun NotificationsScreen(
 @Composable
 private fun ReceiptTableRow(label: String, value: String, valueColor: Color = Ink) {
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.Top) {
-        Text(label, Modifier.weight(0.38f), color = Muted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-        Text(value, Modifier.weight(0.62f), color = valueColor, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        Text(label, Modifier.weight(0.38f), color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(value, Modifier.weight(0.62f), color = valueColor, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF263B52)))
 }
@@ -1257,8 +1279,8 @@ private fun ReceiptDetailRow(
     valueColor: Color = Ink
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(label.uppercase(), color = Muted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
-        Text(value, color = valueColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Text(label.uppercase(), color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(value, color = valueColor, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
 @Composable
@@ -1288,7 +1310,7 @@ private fun AuthScreen(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("MARKPAY", color = Teal, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        MpInitialsLogo(76.dp)
         Spacer(Modifier.height(10.dp))
         Text(
             if (isRegister) "Create your account" else "Welcome back",
@@ -1347,7 +1369,7 @@ private fun AuthScreen(
         }
         if (message.isNotBlank()) {
             Spacer(Modifier.height(10.dp))
-            Text(message, color = Color(0xFFB54747), fontSize = 12.sp)
+            Text(message, color = Color(0xFFB54747), fontSize = 13.sp)
         }
         Spacer(Modifier.height(18.dp))
         Button(
@@ -1383,7 +1405,7 @@ private fun AuthScreen(
         Spacer(Modifier.height(18.dp))
         Text(
             "SECURE SIGN-IN · Some wallet services remain in test/demo mode.",
-            color = Muted, fontSize = 11.sp
+            color = Muted, fontSize = 13.sp
         )
     }
 }
@@ -1431,10 +1453,9 @@ private fun HomeScreen(
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        MpInitialsLogo(26.dp)
                         Text("MARKPAY", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     }
-                    Text("Welcome, ${customerName.substringBefore(' ')}", color = Muted, fontSize = 12.sp)
+                    Text("Welcome, ${customerName.substringBefore(' ')}", color = Muted, fontSize = 13.sp)
                 }
             }
             IconButton(onClick = onNotificationsClick) {
@@ -1455,7 +1476,7 @@ private fun HomeScreen(
         ) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (isDemoSession) "AVAILABLE BALANCE · DEMO" else "AVAILABLE BALANCE", color = Muted, fontSize = 11.sp)
+                    Text(if (isDemoSession) "AVAILABLE BALANCE · DEMO" else "AVAILABLE BALANCE", color = Muted, fontSize = 13.sp)
                     IconButton(onClick = { balanceVisible = !balanceVisible }) {
                         Icon(
                             imageVector = if (balanceVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
@@ -1468,7 +1489,7 @@ private fun HomeScreen(
                     color = Ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                 Text(
                     if (isDemoSession) "DEMO ACCOUNT" else if (accountStatusLoaded) "TIER $accountTier · " + accountStatus.uppercase(Locale.ROOT) + " ACCOUNT" else if (accountStatusLoading) "CHECKING ACCOUNT STATUS…" else "ACCOUNT STATUS UNAVAILABLE",
-                    color = Color(0xFFFFC94A), fontSize = 11.sp, fontWeight = FontWeight.Bold
+                    color = Color(0xFFFFC94A), fontSize = 13.sp, fontWeight = FontWeight.Bold
                 )
                 Text(
                     when {
@@ -1477,9 +1498,9 @@ private fun HomeScreen(
                         balanceUpdatedAt != null -> "Last updated $balanceUpdatedAt"
                         else -> "Wallet balance"
                     },
-                    color = Muted, fontSize = 11.sp
+                    color = Muted, fontSize = 13.sp
                 )
-                if (!balanceError.isNullOrBlank()) Text(balanceError, color = Color(0xFFFFB4B4), fontSize = 11.sp)
+                if (!balanceError.isNullOrBlank()) Text(balanceError, color = Color(0xFFFFB4B4), fontSize = 13.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
                         onClick = { onServiceSelected(WalletService("Add money", "＋", "Paystack test checkout")) },
@@ -1528,7 +1549,7 @@ private fun HomeScreen(
                                     tint = Color(0xFFFFC94A),
                                     modifier = Modifier.size(26.dp)
                                 )
-                                Text(service.name, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text(service.name, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -1539,11 +1560,11 @@ private fun HomeScreen(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Recent transactions", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                TextButton(onClick = onViewAllTransactions) { Text("View All", color = Color(0xFFFFC94A), fontSize = 12.sp) }
+                TextButton(onClick = onViewAllTransactions) { Text("View All", color = Color(0xFFFFC94A), fontSize = 13.sp) }
             }
             if (recent.isEmpty()) {
                 Card(colors = CardDefaults.cardColors(containerColor = ElevatedSurface), shape = RoundedCornerShape(16.dp)) {
-                    Text("Your latest wallet activity will appear here.", Modifier.padding(16.dp), color = Muted, fontSize = 12.sp)
+                    Text("Your latest wallet activity will appear here.", Modifier.padding(16.dp), color = Muted, fontSize = 13.sp)
                 }
             } else {
                 Card(colors = CardDefaults.cardColors(containerColor = ElevatedSurface), shape = RoundedCornerShape(16.dp)) {
@@ -1557,12 +1578,12 @@ private fun HomeScreen(
                                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text(if (tx.isCredit) "↓" else "↑", color = Color(0xFFFFC94A), fontSize = 19.sp)
                                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text(tx.title, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                        Text(tx.dateTime ?: tx.status, color = Muted, fontSize = 10.sp)
+                                        Text(tx.title, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(tx.dateTime ?: tx.status, color = Muted, fontSize = 13.sp)
                                     }
                                 }
                                 Text((if (tx.isCredit) "+" else "−") + "₦" + formatMoney(tx.amount),
-                                    color = if (tx.isCredit) Success else Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    color = if (tx.isCredit) Success else Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             }
                             if (index < recent.lastIndex) androidx.compose.material3.HorizontalDivider(color = OutlineColor)
                         }
@@ -1574,7 +1595,7 @@ private fun HomeScreen(
             Text(
                 if (isDemoSession) "Demo mode is active. No bank, biller or payment provider is contacted."
                 else "Paystack deposits use test checkout. Transfers, withdrawals and bill services are demo simulations.",
-                modifier = Modifier.padding(14.dp), color = Muted, fontSize = 10.sp
+                modifier = Modifier.padding(14.dp), color = Muted, fontSize = 13.sp
             )
         }
     }
@@ -1594,9 +1615,9 @@ private fun PaymentServicesScreen(
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF062543)),
             shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("WALLET SERVICES", color = Color(0xFFFFC94A), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("WALLET SERVICES", color = Color(0xFFFFC94A), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text("Choose a service to continue", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Text("Some services are currently demonstrations and do not move real money.", color = Color(0xFFB8C7D7), fontSize = 11.sp)
+                Text("Some services are currently demonstrations and do not move real money.", color = Color(0xFFB8C7D7), fontSize = 13.sp)
             }
         }
         walletServices.chunked(4).forEach { rowServices ->
@@ -1650,7 +1671,7 @@ private fun ServiceTile(
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(service.name, color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                Text(service.description, color = Muted, fontWeight = FontWeight.Medium, fontSize = 12.sp)
+                Text(service.description, color = Muted, fontWeight = FontWeight.Medium, fontSize = 13.sp)
             }
         }
     }
@@ -1756,7 +1777,7 @@ private fun ServiceFormScreen(
                     label = { Text("Bank name (demo only)") },
                     singleLine = true
                 )
-                Text("Demo mode does not contact the bank or verify account names.", color = Muted, fontSize = 12.sp)
+                Text("Demo mode does not contact the bank or verify account names.", color = Muted, fontSize = 13.sp)
             } else {
                 OutlinedTextField(
                     value = bankQuery,
@@ -1779,14 +1800,14 @@ private fun ServiceFormScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text("Selected bank", color = Muted, fontSize = 11.sp)
+                            Text("Selected bank", color = Muted, fontSize = 13.sp)
                             Text(selectedBank!!.name, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                            Text("Tap here to choose a different bank", color = Teal, fontSize = 11.sp)
+                            Text("Tap here to choose a different bank", color = Teal, fontSize = 13.sp)
                         }
                     }
                 }
-                if (banksLoading) Text("Loading Nigerian banks…", color = Muted, fontSize = 12.sp)
-                if (bankLoadError != null) Text(bankLoadError!!, color = Color(0xFFFFB4B4), fontSize = 12.sp)
+                if (banksLoading) Text("Loading Nigerian banks…", color = Muted, fontSize = 13.sp)
+                if (bankLoadError != null) Text(bankLoadError!!, color = Color(0xFFFFB4B4), fontSize = 13.sp)
                 if (selectedBank == null && banks.isNotEmpty()) {
                     val searchText = bankQuery.trim()
                     val matches = if (searchText.isBlank()) emptyList() else banks
@@ -1808,11 +1829,11 @@ private fun ServiceFormScreen(
                                 Text(option.name, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                             }
                         }
-                        if (matches.isEmpty()) Text("No matching bank found.", color = Muted, fontSize = 12.sp)
+                        if (matches.isEmpty()) Text("No matching bank found.", color = Muted, fontSize = 13.sp)
                     }
                 }
                 when {
-                    resolvingAccount -> Text("Checking account name securely…", color = Teal, fontSize = 12.sp)
+                    resolvingAccount -> Text("Checking account name securely…", color = Teal, fontSize = 13.sp)
                     accountName != null && verifiedForAccount == target -> Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = Color(0xFF123B35))
@@ -1820,22 +1841,22 @@ private fun ServiceFormScreen(
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = Success, modifier = Modifier.size(18.dp))
-                                Text("Account name confirmed", color = Success, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                Text("Account name confirmed", color = Success, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                             }
                             Text(accountName!!, color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                            Text("Monnify sandbox lookup · no beneficiary saved", color = Muted, fontSize = 10.sp)
+                            Text("Monnify sandbox lookup · no beneficiary saved", color = Muted, fontSize = 13.sp)
                         }
                     }
-                    resolutionError != null -> Text(resolutionError!!, color = Color(0xFFFFB4B4), fontSize = 12.sp)
-                    target.length == 10 && selectedBank != null -> Text("Waiting to verify account name…", color = Muted, fontSize = 12.sp)
-                    else -> Text("Enter the 10-digit account number to check its registered name.", color = Muted, fontSize = 12.sp)
+                    resolutionError != null -> Text(resolutionError!!, color = Color(0xFFFFB4B4), fontSize = 13.sp)
+                    target.length == 10 && selectedBank != null -> Text("Waiting to verify account name…", color = Muted, fontSize = 13.sp)
+                    else -> Text("Enter the 10-digit account number to check its registered name.", color = Muted, fontSize = 13.sp)
                 }
             }
         }
         if (needsBank && !isDemoSession && accountName != null && verifiedForAccount == target) {
             OutlinedTextField(
                 value = transactionPin,
-                onValueChange = { transactionPin = it.filter(Char::isDigit).take(6); message = "" },
+                onValueChange = { transactionPin = it.filter(Char::isDigit).take(4); message = "" },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Six-digit transaction PIN") },
                 singleLine = true,
@@ -1845,7 +1866,7 @@ private fun ServiceFormScreen(
             if (service.name == "Withdraw") {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Checkbox(checked = saveBeneficiary, onCheckedChange = { saveBeneficiary = it })
-                    Text("Save beneficiary account for future transactions", color = Ink, fontSize = 12.sp)
+                    Text("Save beneficiary account for future transactions", color = Ink, fontSize = 13.sp)
                 }
             }
         }
@@ -1856,7 +1877,7 @@ private fun ServiceFormScreen(
         )
         if (message.isNotBlank()) {
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF482B35))) {
-                Text(message, modifier = Modifier.padding(12.dp), color = Color(0xFFFFC5C5), fontSize = 12.sp)
+                Text(message, modifier = Modifier.padding(12.dp), color = Color(0xFFFFC5C5), fontSize = 13.sp)
             }
         }
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface)) {
@@ -1866,7 +1887,7 @@ private fun ServiceFormScreen(
                     needsBank -> "TEST LOOKUP ONLY · Account-name checks use Monnify sandbox. Transfers and withdrawals are still simulations; no money moves."
                     else -> "DEMO ONLY · No real payment or bank request is sent."
                 },
-                modifier = Modifier.padding(14.dp), color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold
+                modifier = Modifier.padding(14.dp), color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
             )
         }
         Button(
@@ -1949,7 +1970,7 @@ private fun ActivityScreen(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("Transaction history", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
-                Text(if (isDemoSession) "Demo activity on this device" else "Your wallet activity", color = Muted, fontSize = 12.sp)
+                Text(if (isDemoSession) "Demo activity on this device" else "Your wallet activity", color = Muted, fontSize = 13.sp)
             }
             if (!isDemoSession) TextButton(onClick = onRefresh, enabled = !isLoading) {
                 Text(if (isLoading) "Loading…" else "↻ Refresh", color = Teal)
@@ -1960,7 +1981,7 @@ private fun ActivityScreen(
                 Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
                     shape = RoundedCornerShape(15.dp)) {
                     Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(item.first, color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(item.first, color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         Text("₦${formatMoney(item.second)}", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
                 }
@@ -1981,35 +2002,35 @@ private fun ActivityScreen(
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(containerColor = Teal),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
-                    ) { Text(filter, color = Color.White, fontSize = 10.sp, maxLines = 1) }
+                    ) { Text(filter, color = Color.White, fontSize = 13.sp, maxLines = 1) }
                     else OutlinedButton(
                         onClick = { selectedFilter = filter },
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
-                    ) { Text(filter, color = Muted, fontSize = 10.sp, maxLines = 1) }
+                    ) { Text(filter, color = Muted, fontSize = 13.sp, maxLines = 1) }
                 }
             }
         }
-        if (isLoading) Text("Checking your wallet history…", color = Teal, fontSize = 12.sp)
-        else if (error != null) Text(error, color = Color(0xFFFFB4B4), fontSize = 12.sp)
-        else if (refreshMessage != null) Text("$refreshMessage${updatedAt?.let { " Last checked at $it." } ?: ""}", color = Success, fontSize = 11.sp)
-        else if (updatedAt != null) Text("Last checked at $updatedAt", color = Muted, fontSize = 11.sp)
+        if (isLoading) Text("Checking your wallet history…", color = Teal, fontSize = 13.sp)
+        else if (error != null) Text(error, color = Color(0xFFFFB4B4), fontSize = 13.sp)
+        else if (refreshMessage != null) Text("$refreshMessage${updatedAt?.let { " Last checked at $it." } ?: ""}", color = Success, fontSize = 13.sp)
+        else if (updatedAt != null) Text("Last checked at $updatedAt", color = Muted, fontSize = 13.sp)
         if (visible.isEmpty()) {
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
                 shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text(if (transactions.isEmpty()) "No transactions yet" else "No matching transactions", color = Ink, fontWeight = FontWeight.SemiBold)
-                    Text(if (transactions.isEmpty()) { if (isDemoSession) "Demo activity will appear here and is not processed." else "Verified Paystack deposits and their current statuses will appear here." } else "Try another search term or filter.", color = Muted, fontSize = 12.sp)
+                    Text(if (transactions.isEmpty()) { if (isDemoSession) "Demo activity will appear here and is not processed." else "Verified Paystack deposits and their current statuses will appear here." } else "Try another search term or filter.", color = Muted, fontSize = 13.sp)
                 }
             }
         } else {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 Row(Modifier.fillMaxWidth().background(CardSurface).padding(horizontal = 9.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text("DATE", Modifier.weight(0.22f), color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                    Text("TRANSACTION", Modifier.weight(0.34f), color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                    Text("AMOUNT", Modifier.weight(0.23f), color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                    Text("STATUS", Modifier.weight(0.21f), color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text("DATE", Modifier.weight(0.22f), color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("TRANSACTION", Modifier.weight(0.34f), color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("AMOUNT", Modifier.weight(0.23f), color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("STATUS", Modifier.weight(0.21f), color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
                 visible.forEach { tx ->
                     Card(onClick = { onReceiptClick(tx) }, enabled = tx.reference != null, modifier = Modifier.fillMaxWidth(),
@@ -2017,14 +2038,14 @@ private fun ActivityScreen(
                         Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 13.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Text(tx.dateTime?.substringBefore(",") ?: "—", Modifier.weight(0.22f),
-                                color = Muted, fontSize = 9.sp, maxLines = 2)
+                                color = Muted, fontSize = 13.sp, maxLines = 2)
                             Column(Modifier.weight(0.34f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(tx.title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, maxLines = 2)
+                                Text(tx.title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 2)
                                 Text(tx.detail, color = Muted, fontSize = 8.sp, maxLines = 2)
                             }
                             Text((if (tx.isCredit) "+" else "−") + "₦" + formatMoney(tx.amount),
                                 Modifier.weight(0.23f), color = if (tx.isCredit) Success else Ink,
-                                fontWeight = FontWeight.Bold, fontSize = 9.sp, maxLines = 2)
+                                fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 2)
                             Text(tx.status, Modifier.weight(0.21f),
                                 color = if (tx.status.startsWith("Successful")) Success else if (tx.status.startsWith("Failed")) Color(0xFFFFB4B4) else Muted,
                                 fontSize = 8.sp, maxLines = 3)
@@ -2128,7 +2149,7 @@ private fun ProfileScreen(
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(customerName, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text(email, color = Muted, fontSize = 12.sp)
+                    Text(email, color = Muted, fontSize = 13.sp)
                 }
             }
         }
@@ -2143,7 +2164,7 @@ private fun ProfileScreen(
             }
         }
         (photoMessage ?: pickerError)?.let { message ->
-            Text(message, color = if (message.contains("updated") || message.contains("removed")) Success else Color(0xFFFFB4B4), fontSize = 12.sp)
+            Text(message, color = if (message.contains("updated") || message.contains("removed")) Success else Color(0xFFFFB4B4), fontSize = 13.sp)
         }
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
             shape = RoundedCornerShape(16.dp)) {
@@ -2152,7 +2173,7 @@ private fun ProfileScreen(
                     Text("Wallet account", color = Ink, fontWeight = FontWeight.SemiBold)
                     Text(if (accountStatus == "demo") "Demo account" else if (accountStatusLoaded) "Tier $accountTier" else "Status unavailable", color = Color(0xFFFFC94A), fontWeight = FontWeight.Bold)
                 }
-                Text(if (accountStatusLoaded) accountStatus.replaceFirstChar { it.uppercase() } else "Account status could not be confirmed", color = if (accountStatusLoaded && accountStatus == "active") Success else Muted, fontSize = 12.sp)
+                Text(if (accountStatusLoaded) accountStatus.replaceFirstChar { it.uppercase() } else "Account status could not be confirmed", color = if (accountStatusLoaded && accountStatus == "active") Success else Muted, fontSize = 13.sp)
                 Button(onClick = onOpenAccountUpgrade, enabled = kycEnabled && accountStatusLoaded, modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = Teal)) {
                     Text("Upgrade account", color = Color.White)
@@ -2185,7 +2206,7 @@ private fun ProfileScreen(
             shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Help & support", color = Ink, fontWeight = FontWeight.SemiBold)
-                Text("Find answers to common questions or contact support.", color = Muted, fontSize = 12.sp)
+                Text("Find answers to common questions or contact support.", color = Muted, fontSize = 13.sp)
                 OutlinedButton(onClick = onOpenHelpCenter, modifier = Modifier.fillMaxWidth()) { Text("Open Help Center") }
                 Text("Security", color = Ink, fontWeight = FontWeight.SemiBold)
                 if (kycEnabled) {
@@ -2201,7 +2222,7 @@ private fun ProfileScreen(
                     OutlinedButton(onClick = onToggleBiometric, modifier = Modifier.fillMaxWidth()) {
                         Text(if (biometricEnabled) "Turn off biometric app lock" else "Enable biometric app lock")
                     }
-                    Text(if (biometricEnabled) "Your wallet locks when you leave the app. Fingerprint, face or device screen lock is required to reopen it." else "Protect your wallet with fingerprint, face or your device screen lock.", color = Muted, fontSize = 12.sp)
+                    Text(if (biometricEnabled) "Your wallet locks when you leave the app. Fingerprint, face or device screen lock is required to reopen it." else "Protect your wallet with fingerprint, face or your device screen lock.", color = Muted, fontSize = 13.sp)
                 }
             }
         }
@@ -2213,7 +2234,7 @@ private fun ProfileScreen(
 }
 
 @Composable
-private fun MpInitialsLogo(size: androidx.compose.ui.unit.Dp) {
+fun MpInitialsLogo(size: androidx.compose.ui.unit.Dp) {
     Surface(Modifier.size(size), shape = RoundedCornerShape(size / 3), color = Teal) {
         Box(contentAlignment = Alignment.Center) {
             Text("MP", color = Color.White, fontSize = (size.value * 0.34f).sp, fontWeight = FontWeight.ExtraBold)
@@ -2230,7 +2251,7 @@ private fun ProfileNavigationRow(title: String, subtitle: String, onClick: () ->
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text(subtitle, color = Muted, fontSize = 12.sp)
+                Text(subtitle, color = Muted, fontSize = 13.sp)
             }
             Text("›", color = Teal, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
@@ -2253,7 +2274,7 @@ private fun MoreScreen(
         ProfileNavigationRow("Notifications", "View account and transaction alerts", onNotifications)
         ProfileNavigationRow("Saved beneficiaries", "Manage saved bank accounts", onBeneficiaries)
         ProfileNavigationRow("Settings", "Theme and app preferences", onSettings)
-        Text("MARKPAY · Secure digital wallet", color = Muted, fontSize = 12.sp,
+        Text("MARKPAY · Secure digital wallet", color = Muted, fontSize = 13.sp,
             modifier = Modifier.padding(top = 10.dp))
     }
 }
@@ -2280,7 +2301,7 @@ private fun AppSettingsScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(if (isLightTheme) "Light theme" else "Dark theme", color = Ink, fontWeight = FontWeight.Bold)
                         Text(if (isLightTheme) "Bright background" else "Dark navy background",
-                            color = Muted, fontSize = 12.sp)
+                            color = Muted, fontSize = 13.sp)
                     }
                     OutlinedButton(onClick = { onThemeChanged(!isLightTheme) }) {
                         Text(if (isLightTheme) "Switch to dark" else "Switch to light")
@@ -2331,11 +2352,11 @@ private fun SavedBeneficiariesScreen(token: String, onBack: () -> Unit) {
         TextButton(onClick = onBack) { Text("‹  Back to profile", color = Teal) }
         Text("Saved beneficiaries", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         Text("Save a bank account for easier selection later. Saving does not send money or authorize a payout.",
-            color = Muted, fontSize = 12.sp)
+            color = Muted, fontSize = 13.sp)
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
             shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("ADD A VERIFIED BANK ACCOUNT", color = Ink, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("ADD A VERIFIED BANK ACCOUNT", color = Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 OutlinedTextField(
                     value = bankQuery,
                     onValueChange = { value ->
@@ -2359,7 +2380,7 @@ private fun SavedBeneficiariesScreen(token: String, onBack: () -> Unit) {
                     }
                 }
                 if (selectedBank != null) {
-                    Text("Selected bank: ${selectedBank!!.name}", color = Success, fontSize = 12.sp)
+                    Text("Selected bank: ${selectedBank!!.name}", color = Success, fontSize = 13.sp)
                 }
                 OutlinedTextField(
                     value = accountNumber,
@@ -2391,14 +2412,14 @@ private fun SavedBeneficiariesScreen(token: String, onBack: () -> Unit) {
                     colors = ButtonDefaults.buttonColors(containerColor = Teal)
                 ) { Text(if (verifying) "Verifying with Monnify…" else "Verify account", color = Color.White) }
                 if (verifiedName != null) {
-                    Text("Verified account name", color = Muted, fontSize = 11.sp)
+                    Text("Verified account name", color = Muted, fontSize = 13.sp)
                     Text(verifiedName!!, color = Success, fontWeight = FontWeight.Bold)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = consent, onCheckedChange = { consent = it })
-                        Text("I choose to save this verified beneficiary to my account.", color = Ink, fontSize = 12.sp)
+                        Text("I choose to save this verified beneficiary to my account.", color = Ink, fontSize = 13.sp)
                     }
                     Text("The account will not be saved unless you select this option and tap Save beneficiary.",
-                        color = Muted, fontSize = 11.sp)
+                        color = Muted, fontSize = 13.sp)
                     Button(
                         onClick = {
                             val bank = selectedBank
@@ -2427,28 +2448,28 @@ private fun SavedBeneficiariesScreen(token: String, onBack: () -> Unit) {
                 }
             }
         }
-        message?.let { Text(it, color = Success, fontSize = 12.sp) }
-        error?.let { Text(it, color = Color(0xFFFFB4B4), fontSize = 12.sp) }
+        message?.let { Text(it, color = Success, fontSize = 13.sp) }
+        error?.let { Text(it, color = Color(0xFFFFB4B4), fontSize = 13.sp) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("YOUR SAVED ACCOUNTS", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("YOUR SAVED ACCOUNTS", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             TextButton(onClick = { scope.launch { refresh() } }, enabled = !loading) {
                 Text(if (loading) "Loading…" else "Refresh", color = Teal)
             }
         }
         if (loading && saved.isEmpty()) {
-            Text("Loading saved beneficiaries…", color = Muted, fontSize = 12.sp)
+            Text("Loading saved beneficiaries…", color = Muted, fontSize = 13.sp)
         } else if (saved.isEmpty()) {
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
                 shape = RoundedCornerShape(14.dp)) {
-                Text("You have not saved any beneficiaries yet.", modifier = Modifier.padding(15.dp), color = Muted, fontSize = 12.sp)
+                Text("You have not saved any beneficiaries yet.", modifier = Modifier.padding(15.dp), color = Muted, fontSize = 13.sp)
             }
         } else saved.forEach { beneficiary ->
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
                 shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(beneficiary.accountName, color = Ink, fontWeight = FontWeight.Bold)
-                    Text(beneficiary.bankName, color = Muted, fontSize = 12.sp)
-                    Text(beneficiary.maskedAccountNumber, color = Muted, fontSize = 12.sp)
+                    Text(beneficiary.bankName, color = Muted, fontSize = 13.sp)
+                    Text(beneficiary.maskedAccountNumber, color = Muted, fontSize = 13.sp)
                     TextButton(onClick = {
                         scope.launch {
                             try {
@@ -2465,7 +2486,7 @@ private fun SavedBeneficiariesScreen(token: String, onBack: () -> Unit) {
             }
         }
         Text("Account numbers are encrypted on the server. Only the last four digits are returned for display. A saved beneficiary is not a payment instruction.",
-            color = Muted, fontSize = 11.sp)
+            color = Muted, fontSize = 13.sp)
     }
 }
 
@@ -2575,10 +2596,10 @@ private fun KycScreen(token: String, accountTier: Int, initialDocumentType: Stri
             Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("Your documents are encrypted before secure storage.", color = Ink, fontWeight = FontWeight.SemiBold)
                 Text("Accepted formats: PDF, JPEG, PNG and WebP. Maximum size: 5 MB. Submit your own document. Approval is manual.",
-                    color = Muted, fontSize = 11.sp)
+                    color = Muted, fontSize = 13.sp)
             }
         }
-        Text("DOCUMENT TYPE", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text("DOCUMENT TYPE", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         OutlinedButton(onClick = { typeMenuExpanded = true }, enabled = !uploading && !hasPending && availableTypes.isNotEmpty(),
             modifier = Modifier.fillMaxWidth()) {
             Text(selectedTypeLabel, color = Ink)
@@ -2599,7 +2620,7 @@ private fun KycScreen(token: String, accountTier: Int, initialDocumentType: Stri
             }
             if (selectedDocument != null) {
                 Text("Document selected · ${selectedMime ?: "Unknown format"} · ${selectedDocument!!.size / 1024} KB",
-                    color = Success, fontSize = 12.sp)
+                    color = Success, fontSize = 13.sp)
                 Button(onClick = {
                     val bytes = selectedDocument
                     val mime = selectedMime
@@ -2633,7 +2654,7 @@ private fun KycScreen(token: String, accountTier: Int, initialDocumentType: Stri
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("Under review", color = Color(0xFFFFD18A), fontWeight = FontWeight.Bold)
                     Text("Your document is awaiting review. You cannot submit another document while this review is pending.",
-                        color = Muted, fontSize = 12.sp)
+                        color = Muted, fontSize = 13.sp)
                 }
             }
         } else if (availableTypes.isEmpty()) {
@@ -2642,24 +2663,24 @@ private fun KycScreen(token: String, accountTier: Int, initialDocumentType: Stri
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("Verification completed", color = Success, fontWeight = FontWeight.Bold)
                     Text("All required documents for the available account tiers have been approved.",
-                        color = Muted, fontSize = 12.sp)
+                        color = Muted, fontSize = 13.sp)
                 }
             }
         }
-        successMessage?.let { Text(it, color = Success, fontSize = 12.sp) }
-        errorMessage?.let { Text(it, color = Color(0xFFFFB4B4), fontSize = 12.sp) }
+        successMessage?.let { Text(it, color = Success, fontSize = 13.sp) }
+        errorMessage?.let { Text(it, color = Color(0xFFFFB4B4), fontSize = 13.sp) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("SUBMISSION HISTORY", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("SUBMISSION HISTORY", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             TextButton(onClick = { scope.launch { refreshStatus() } }, enabled = !loading && !uploading) {
                 Text(if (loading) "Loading…" else "Refresh", color = Teal)
             }
         }
         if (loading && submissions.isEmpty()) {
-            Text("Loading your verification status…", color = Muted, fontSize = 12.sp)
+            Text("Loading your verification status…", color = Muted, fontSize = 13.sp)
         } else if (submissions.isEmpty()) {
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
                 shape = RoundedCornerShape(14.dp)) {
-                Text("No verification documents submitted yet.", modifier = Modifier.padding(15.dp), color = Muted, fontSize = 12.sp)
+                Text("No verification documents submitted yet.", modifier = Modifier.padding(15.dp), color = Muted, fontSize = 13.sp)
             }
         } else submissions.forEach { submission ->
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
@@ -2672,21 +2693,21 @@ private fun KycScreen(token: String, accountTier: Int, initialDocumentType: Stri
                             "approved" -> Success
                             "rejected" -> Color(0xFFFFB4B4)
                             else -> Color(0xFFFFD18A)
-                        }, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Text("Submitted: ${submission.submittedAt.replace('T', ' ').take(16)}",
-                        color = Muted, fontSize = 11.sp)
+                        color = Muted, fontSize = 13.sp)
                     if (submission.reviewedAt != null) Text("Reviewed: ${submission.reviewedAt.replace('T', ' ').take(16)}",
-                        color = Muted, fontSize = 11.sp)
+                        color = Muted, fontSize = 13.sp)
                     if (submission.reviewNote != null) {
                         Text(if (submission.status == "rejected") "Administrator feedback" else "Review note",
-                            color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
-                        Text(submission.reviewNote, color = Muted, fontSize = 12.sp)
+                            color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text(submission.reviewNote, color = Muted, fontSize = 13.sp)
                     }
                 }
             }
         }
         Text("Your account tier changes only after an authorized administrator approves your documents.",
-            color = Muted, fontSize = 11.sp)
+            color = Muted, fontSize = 13.sp)
     }
 }
 

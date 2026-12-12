@@ -85,14 +85,14 @@ fun DeviceSessionsScreen(token: String, onBack: () -> Unit) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(session.deviceName, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        if (session.isCurrent) Text("This device", color = Color(0xFFFFA33A), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        if (session.isCurrent) Text("This device", color = Color(0xFFFFA33A), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
-                    Text("Last active: ${formatSessionDate(session.lastActiveAt)}", color = Color(0xFFB8C6D8), fontSize = 12.sp)
-                    Text("Signed in: ${formatSessionDate(session.createdAt)}", color = Color(0xFFB8C6D8), fontSize = 12.sp)
-                    Text("Session expires: ${formatSessionDate(session.expiresAt)}", color = Color(0xFF879CB3), fontSize = 11.sp)
+                    Text("Last active: ${formatSessionDate(session.lastActiveAt)}", color = Color(0xFFB8C6D8), fontSize = 13.sp)
+                    Text("Signed in: ${formatSessionDate(session.createdAt)}", color = Color(0xFFB8C6D8), fontSize = 13.sp)
+                    Text("Session expires: ${formatSessionDate(session.expiresAt)}", color = Color(0xFF879CB3), fontSize = 13.sp)
                     if (!session.isCurrent) {
                         if (confirmSessionId == session.id) {
-                            Text("Sign out this device? It will need the account password to sign in again.", color = Color(0xFFFFC98A), fontSize = 12.sp)
+                            Text("Sign out this device? It will need the account password to sign in again.", color = Color(0xFFFFC98A), fontSize = 13.sp)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = {
                                     scope.launch {
@@ -120,7 +120,7 @@ fun DeviceSessionsScreen(token: String, onBack: () -> Unit) {
         if (sessions.count { !it.isCurrent } > 0) {
             Spacer(Modifier.height(2.dp))
             if (confirmAll) {
-                Text("This will sign out every other device and keep this device active.", color = Color(0xFFFFC98A), fontSize = 12.sp)
+                Text("This will sign out every other device and keep this device active.", color = Color(0xFFFFC98A), fontSize = 13.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = {
                         scope.launch {
@@ -144,7 +144,7 @@ fun DeviceSessionsScreen(token: String, onBack: () -> Unit) {
             }
         }
         Text("For security, session tokens and IP addresses are never shown. Your current device stays signed in when you sign out other devices.",
-            color = Color(0xFF879CB3), fontSize = 11.sp)
+            color = Color(0xFF879CB3), fontSize = 13.sp)
     }
 }
 

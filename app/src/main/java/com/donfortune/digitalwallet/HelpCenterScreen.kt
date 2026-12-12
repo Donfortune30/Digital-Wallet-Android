@@ -58,7 +58,7 @@ internal fun HelpCenterScreen(onBack: () -> Unit) {
         TextButton(onClick = onBack) { Text("‹  Back to profile", color = HelpOrange) }
         Text("Help Center", color = HelpInk, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         Text("Answers and account-safety guidance for MARKPAY customers.", color = HelpMuted, fontSize = 13.sp)
-        Text("FREQUENTLY ASKED QUESTIONS", color = HelpOrange, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text("FREQUENTLY ASKED QUESTIONS", color = HelpOrange, fontSize = 13.sp, fontWeight = FontWeight.Bold)
 
         faqs.forEach { (question, answer) ->
             Card(
@@ -102,7 +102,7 @@ internal fun HelpCenterScreen(onBack: () -> Unit) {
                 Text("Still need help?", color = HelpInk, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 Text(
                     "Send a support request using an email or messaging app installed on your device. Include a transaction reference if relevant, but never send your password, PIN or one-time code.",
-                    color = HelpMuted, fontSize = 12.sp
+                    color = HelpMuted, fontSize = 13.sp
                 )
                 Button(
                     onClick = {

@@ -1,14 +1,17 @@
 package com.donfortune.digitalwallet
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -18,12 +21,16 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -44,16 +51,44 @@ fun PaystackDepositScreen(
     val scope = rememberCoroutineScope()
     var amountText by remember { mutableStateOf("") }
     var reference by remember { mutableStateOf<String?>(null) }
+    var checkoutUrl by remember { mutableStateOf<String?>(null) }
+    var checkoutFinished by remember { mutableStateOf(false) }
+    val checkoutWebView = remember {
+        WebView(context).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean = !url.startsWith("https://")
+                override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                    if (url.startsWith("https://standard.paystack.co/close")) {
+                        checkoutFinished = true
+                        view.stopLoading()
+                    }
+                }
+            }
+        }
+    }
+    DisposableEffect(checkoutWebView) { onDispose { checkoutWebView.stopLoading(); checkoutWebView.destroy() } }
+    BackHandler(enabled = !checkoutFinished && checkoutWebView.canGoBack()) { checkoutWebView.goBack() }
     var message by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
 
     Column(
-        modifier = Modifier.fillMaxSize().background(Color(0xFF071426)).padding(horizontal = 20.dp, vertical = 18.dp),
+        modifier = Modifier.fillMaxSize().background(Color(0xFF071426)).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         TextButton(onClick = onBack) { Text("‹  Back to MarkPay", color = Color(0xFFFF8A00)) }
         Text("Add money", color = Color(0xFFF4F6FA), fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("Paystack secure test checkout", color = Color(0xFF9AA9BC), fontSize = 13.sp)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MpInitialsLogo(44.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("MARKPAY secure checkout", color = Color(0xFFFF8A00), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("Payment processing by Paystack · Test mode", color = Color(0xFF9AA9BC), fontSize = 14.sp)
+            }
+        }
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF10243B))) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (reference == null) {
@@ -65,11 +100,22 @@ fun PaystackDepositScreen(
                         label = { Text("Amount (₦)") }, singleLine = true
                     )
                 } else {
-                    Text("Checkout opened. Complete the test payment in your browser, return here, then verify it.", color = Color(0xFFF4F6FA))
-                    Text("Reference: $reference", color = Color(0xFF9AA9BC), fontSize = 12.sp)
+                    Text("Complete payment securely below. Return to this screen and verify the payment after checkout.", color = Color(0xFFF4F6FA), fontSize = 14.sp)
+                    Text("Reference: $reference", color = Color(0xFF9AA9BC), fontSize = 13.sp)
+                    if (checkoutFinished) {
+                        Text("Checkout returned to MARKPAY. Verify the payment before your wallet is credited.",
+                            color = Color(0xFFB8C7D8), fontSize = 14.sp)
+                    }
+                    checkoutUrl?.takeUnless { checkoutFinished }?.let { url ->
+                        AndroidView(
+                            factory = { checkoutWebView.apply { loadUrl(url) } },
+                            update = { view -> if (view.url != url && view.url.isNullOrBlank()) view.loadUrl(url) },
+                            modifier = Modifier.fillMaxWidth().height(480.dp)
+                        )
+                    }
                 }
                 if (message.isNotBlank()) Text(message, color = Color(0xFFFFB4B4), fontSize = 12.sp)
-                Text("TEST MODE ONLY · No live payment is enabled.", color = Color(0xFF9AA9BC), fontSize = 11.sp)
+                Text("TEST MODE ONLY · Paystack processes this test payment; MARKPAY verifies and records the result.", color = Color(0xFF9AA9BC), fontSize = 13.sp)
             }
         }
         Button(
@@ -92,11 +138,8 @@ fun PaystackDepositScreen(
                                 } else {
                                     val checkout = WalletApi.initializePaystackDeposit(token, kobo)
                                     reference = checkout.reference
-                                    try {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(checkout.authorizationUrl)))
-                                    } catch (_: ActivityNotFoundException) {
-                                        message = "No browser is available to open Paystack checkout."
-                                    }
+                                    checkoutFinished = false
+                                    checkoutUrl = checkout.authorizationUrl
                                 }
                             }
                         } else {
@@ -115,7 +158,7 @@ fun PaystackDepositScreen(
                 }
             }
         ) {
-            Text(when { isLoading -> "Please wait..."; reference == null -> "Continue to Paystack"; else -> "Verify payment" }, color = Color.White)
+            Text(when { isLoading -> "Please wait..."; reference == null -> "Continue securely"; else -> "Verify payment" }, color = Color.White)
         }
         OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Cancel", color = Color(0xFFF4F6FA)) }
     }
