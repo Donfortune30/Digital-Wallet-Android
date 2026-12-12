@@ -2186,9 +2186,14 @@ private fun KycScreen(token: String, accountTier: Int, initialDocumentType: Stri
     }
 
     val hasPending = submissions.any { it.status == "pending" }
-    val availableTypes = documentTypes.filter { (type, _) ->
-        if (accountTier >= 2) type == "proof_of_address" else type != "proof_of_address"
-    }.filterNot { (type, _) -> submissions.any { it.status == "approved" && it.documentType == type } }
+    val tierEligibleTypes = when {
+        accountTier >= 3 -> emptyList()
+        accountTier == 2 -> documentTypes.filter { it.first == "proof_of_address" }
+        else -> documentTypes.filter { it.first != "proof_of_address" }
+    }
+    val availableTypes = tierEligibleTypes.filterNot { (type, _) ->
+        submissions.any { it.status == "approved" && it.documentType == type }
+    }
     LaunchedEffect(submissions, initialDocumentType, accountTier) {
         if (availableTypes.none { it.first == selectedType }) {
             selectedType = availableTypes.firstOrNull()?.first ?: initialDocumentType
