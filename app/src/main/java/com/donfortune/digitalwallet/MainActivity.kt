@@ -299,6 +299,16 @@ private fun WalletApp() {
     LaunchedEffect(authToken, isDemoSession) {
         val token = authToken
         if (token == null || isDemoSession) {
+            unreadNotificationCount = 0
+        } else {
+            runCatching { WalletApi.getNotifications(token).second }
+                .onSuccess { unreadNotificationCount = it }
+        }
+    }
+
+    LaunchedEffect(authToken, isDemoSession) {
+        val token = authToken
+        if (token == null || isDemoSession) {
             profilePhoto = null
             profilePhotoMessage = null
         } else {
