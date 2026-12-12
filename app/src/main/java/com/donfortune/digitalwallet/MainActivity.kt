@@ -1877,6 +1877,7 @@ private fun ProfileScreen(
     accountStatus: String,
     accountStatusLoaded: Boolean,
     onEditProfile: () -> Unit,
+    onOpenHelpCenter: () -> Unit,
     onChangePassword: () -> Unit,
     biometricEnabled: Boolean,
     onToggleBiometric: () -> Unit,
