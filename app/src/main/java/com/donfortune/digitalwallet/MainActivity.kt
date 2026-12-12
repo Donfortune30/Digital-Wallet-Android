@@ -319,7 +319,6 @@ private fun WalletApp() {
                 accountStatusLoaded = true
             } catch (error: Exception) {
                 sessionRestoreMessage = error.message ?: "Your profile could not be refreshed."
-                if (!accountStatusLoaded) accountStatusLoaded = false
             } finally {
                 accountStatusLoading = false
             }
@@ -661,7 +660,7 @@ private fun AccountUpgradeScreen(
             Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("Tier 1 · Basic", color = Ink, fontWeight = FontWeight.Bold)
                 Text("Available after account registration.", color = Muted, fontSize = 12.sp)
-                Text(if (accountTier >= 1) "Completed" else "Not active", color = Success, fontSize = 12.sp)
+                Text(if (!accountStatusLoaded) "Checking status…" else if (accountTier >= 1) "Completed" else "Not active", color = if (accountStatusLoaded) Success else Muted, fontSize = 12.sp)
             }
         }
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
@@ -669,7 +668,9 @@ private fun AccountUpgradeScreen(
             Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("Tier 2 · Identity verified", color = Ink, fontWeight = FontWeight.Bold)
                 Text("Requires an identity document approved by MarkPay's authorized review team.", color = Muted, fontSize = 12.sp)
-                if (accountTier >= 2) {
+                if (!accountStatusLoaded) {
+                    Text("Checking account status…", color = Muted, fontSize = 12.sp)
+                } else if (accountTier >= 2) {
                     Text("Completed", color = Success, fontSize = 12.sp)
                 } else {
                     Button(onClick = onOpenIdentity, enabled = !reviewPending, modifier = Modifier.fillMaxWidth(),
@@ -685,10 +686,11 @@ private fun AccountUpgradeScreen(
                 Text("Tier 3 · Enhanced verification", color = Ink, fontWeight = FontWeight.Bold)
                 Text("Requires approved identity verification and an approved proof-of-address document.", color = Muted, fontSize = 12.sp)
                 when {
+                    !accountStatusLoaded -> Text("Checking account status…", color = Muted, fontSize = 12.sp)
                     accountTier >= 3 -> Text("Completed", color = Success, fontSize = 12.sp)
                     accountTier < 2 -> Text("Complete Tier 2 first.", color = Muted, fontSize = 12.sp)
                     reviewPending -> Text("Your latest verification is under review.", color = Color(0xFFFFD18A), fontSize = 12.sp)
-                    else -> Button(onClick = onOpenAddress, modifier = Modifier.fillMaxWidth(),
+                    else -> Button(onClick = onOpenAddress, enabled = accountStatusLoaded, modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = Teal)) {
                         Text("Verify address", color = Color.White)
                     }
@@ -1777,6 +1779,7 @@ private fun ProfileScreen(
     address: String,
     accountTier: Int,
     accountStatus: String,
+    accountStatusLoaded: Boolean,
     onEditProfile: () -> Unit,
     onChangePassword: () -> Unit,
     onManageTransactionPin: () -> Unit,
@@ -1872,9 +1875,9 @@ private fun ProfileScreen(
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Wallet account", color = Ink, fontWeight = FontWeight.SemiBold)
-                    Text("Tier $accountTier", color = Color(0xFFFFC94A), fontWeight = FontWeight.Bold)
+                    Text(if (accountStatusLoaded) "Tier $accountTier" else "Status unavailable", color = Color(0xFFFFC94A), fontWeight = FontWeight.Bold)
                 }
-                Text(accountStatus.replaceFirstChar { it.uppercase() }, color = if (accountStatus == "active") Success else Muted, fontSize = 12.sp)
+                Text(if (accountStatusLoaded) accountStatus.replaceFirstChar { it.uppercase() } else "Account status could not be confirmed", color = if (accountStatusLoaded && accountStatus == "active") Success else Muted, fontSize = 12.sp)
                 Button(onClick = onOpenAccountUpgrade, enabled = kycEnabled && accountStatusLoaded, modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = Teal)) {
                     Text("Upgrade account", color = Color.White)
