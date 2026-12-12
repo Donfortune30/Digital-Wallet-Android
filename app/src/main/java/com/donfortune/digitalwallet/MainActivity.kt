@@ -548,7 +548,7 @@ private fun WalletApp() {
                         padding = padding,
                         customerName = currentUser ?: "Customer",
                         email = profileEmail, phone = profilePhone, address = profileAddress,
-                        accountTier = accountTier, accountStatus = accountStatus, latestKycStatus = latestKycStatus,
+                        accountTier = accountTier, accountStatus = accountStatus,
                         onEditProfile = { selectedTab = "EditProfile" },
                         onChangePassword = { selectedTab = "ChangePassword" },
                         onManageTransactionPin = { selectedTab = "TransactionPIN" },
