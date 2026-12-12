@@ -1356,6 +1356,7 @@ private fun HomeScreen(
     isBalanceRefreshing: Boolean,
     balanceError: String?,
     balanceUpdatedAt: String?,
+    unreadNotificationCount: Int,
     onRefreshBalance: () -> Unit,
     onServiceSelected: (WalletService) -> Unit,
     onViewAllTransactions: () -> Unit,
