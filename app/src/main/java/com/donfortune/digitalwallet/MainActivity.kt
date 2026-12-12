@@ -855,8 +855,8 @@ private fun TransactionPinScreen(token: String, onBack: () -> Unit) {
         } finally { loading = false }
     }
     LaunchedEffect(token) { refreshStatus() }
-    LaunchedEffect(status?.isLocked, status?.isSet) {
-        if (status?.isLocked == true || status?.isSet == true) resetWithPassword = true
+    LaunchedEffect(status?.isLocked, status?.pinDigits) {
+        if (status?.isLocked == true || status?.pinDigits == 6) resetWithPassword = true
     }
 
     Column(Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState()).padding(18.dp),
@@ -879,6 +879,10 @@ private fun TransactionPinScreen(token: String, onBack: () -> Unit) {
                     Text(if (isSet) "SET" else "NOT SET", color = if (isSet) Success else Color(0xFFFFD18A),
                         fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
+            }
+            if (status?.pinDigits == 6) {
+                Text("Your previous PIN has six digits. Reset it once with your account password to switch securely to a four-digit PIN.",
+                    color = Color(0xFFFFD18A), fontSize = 13.sp)
             }
             if (status?.isLocked == true) {
                 Text("PIN verification is temporarily locked after repeated incorrect attempts. Reset it using your account password.",
