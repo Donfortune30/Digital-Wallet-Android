@@ -1041,7 +1041,7 @@ private fun ReceiptTableRow(label: String, value: String, valueColor: Color = In
         Text(label, Modifier.weight(0.38f), color = Muted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
         Text(value, Modifier.weight(0.62f), color = valueColor, fontSize = 11.sp, fontWeight = FontWeight.Medium)
     }
-    Divider(color = Color(0xFF263B52), thickness = 0.7.dp)
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF263B52)))
 }
 
 @Composable
@@ -1813,7 +1813,7 @@ private fun ActivityScreen(
                                 fontSize = 8.sp, maxLines = 3)
                         }
                     }
-                    Divider(color = Color(0xFF263B52), thickness = 1.dp)
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF263B52)))
                 }
             }
         }
