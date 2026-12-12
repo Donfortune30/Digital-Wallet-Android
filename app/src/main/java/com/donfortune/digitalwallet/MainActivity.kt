@@ -965,7 +965,7 @@ private fun ChangePasswordScreen(token: String, onBack: () -> Unit, onPasswordCh
     Column(Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         TextButton(onClick = onBack) { Text("‹  Back to profile", color = Teal) }
         Text("Change password", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text("Use at least 10 characters with letters and numbers. Changing your password signs out all active sessions, including this device.", color = Muted, fontSize = 12.sp)
+        Text("Use 10 to 72 characters with letters and numbers. Changing your password signs out all active sessions, including this device.", color = Muted, fontSize = 12.sp)
         OutlinedTextField(value = currentPassword, onValueChange = { currentPassword = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Current password") }, singleLine = true, visualTransformation = if (showCurrent) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { showCurrent = !showCurrent }) { Text(if (showCurrent) "Hide" else "Show") } })
         OutlinedTextField(value = newPassword, onValueChange = { newPassword = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("New password") }, singleLine = true, visualTransformation = if (showNew) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { showNew = !showNew }) { Text(if (showNew) "Hide" else "Show") } })
         OutlinedTextField(value = confirmPassword, onValueChange = { confirmPassword = it; error = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Confirm new password") }, singleLine = true, visualTransformation = if (showConfirm) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { showConfirm = !showConfirm }) { Text(if (showConfirm) "Hide" else "Show") } })
@@ -973,7 +973,7 @@ private fun ChangePasswordScreen(token: String, onBack: () -> Unit, onPasswordCh
         Button(onClick = {
             when {
                 currentPassword.isBlank() -> error = "Enter your current password."
-                newPassword.length < 10 || newPassword.none(Char::isLetter) || newPassword.none(Char::isDigit) -> error = "Use at least 10 characters with letters and numbers."
+                !WalletValidation.isValidCustomerPassword(newPassword) -> error = "Use 10 to 72 characters with letters and numbers (maximum 72 UTF-8 bytes)."
                 newPassword != confirmPassword -> error = "The new passwords do not match."
                 newPassword == currentPassword -> error = "Choose a password different from your current password."
                 else -> { saving = true; error = null; scope.launch {

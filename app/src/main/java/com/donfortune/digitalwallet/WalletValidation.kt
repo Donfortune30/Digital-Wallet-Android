@@ -14,4 +14,8 @@ object WalletValidation {
 
     fun isValidTransactionPin(value: String): Boolean =
         value.matches(Regex("\\d{6}"))
+
+    fun isValidCustomerPassword(value: String): Boolean =
+        value.length in 10..72 && value.toByteArray(Charsets.UTF_8).size <= 72 &&
+            value.any(Char::isLetter) && value.any(Char::isDigit)
 }
