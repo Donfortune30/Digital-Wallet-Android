@@ -1143,7 +1143,7 @@ private fun AuthScreen(
         }
         Spacer(Modifier.height(18.dp))
         Text(
-            "SECURE BACKEND AUTHENTICATION · Your account is registered and verified by the wallet server. Wallet services are still in prototype mode.",
+            "SECURE SIGN-IN · Some wallet services remain in test/demo mode.",
             color = Muted, fontSize = 11.sp
         )
     }
