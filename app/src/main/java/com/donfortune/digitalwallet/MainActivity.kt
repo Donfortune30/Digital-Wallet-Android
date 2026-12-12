@@ -462,7 +462,7 @@ private fun WalletApp() {
                 else -> when (selectedTab) {
                     "Notifications" -> NotificationsScreen(onBack = { selectedTab = "Home" })
                     "AccountUpgrade" -> AccountUpgradeScreen(
-                        accountTier = accountTier, accountStatus = accountStatus, latestKycStatus = latestKycStatus,
+                        accountTier = accountTier, accountStatus = accountStatus,
                         onBack = { selectedTab = "Profile" },
                         onOpenIdentity = { kycInitialType = "national_id"; selectedTab = "KYC" },
                         onOpenAddress = { kycInitialType = "proof_of_address"; selectedTab = "KYC" }
@@ -591,7 +591,6 @@ private fun WalletApp() {
                             }
                         },
                         kycEnabled = !isDemoSession,
-                        onOpenKyc = { if (!isDemoSession) selectedTab = "KYC" },
                         onOpenBeneficiaries = { if (!isDemoSession) selectedTab = "Beneficiaries" },
                         onLogout = {
                             sessionStore.clear()
@@ -627,7 +626,7 @@ private fun AccountUpgradeScreen(
     val reviewPending = latestKycStatus == "pending"
     Column(Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp)) {
-        TextButton(onClick = onBack) { Text("‹  Back to account upgrade", color = Teal) }
+        TextButton(onClick = onBack) { Text("‹  Back to profile", color = Teal) }
         Text("Wallet account upgrade", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF062543)),
             shape = RoundedCornerShape(16.dp)) {
@@ -1417,6 +1416,8 @@ private fun ServiceFormScreen(
         accountName = null
         verifiedForAccount = null
         resolutionError = null
+        transactionPin = ""
+        saveBeneficiary = false
         if (!needsBank || isDemoSession || token.isNullOrBlank() || selectedBank == null || target.length != 10) {
             resolvingAccount = false
             return@LaunchedEffect
@@ -1745,18 +1746,16 @@ private fun ProfileScreen(
     address: String,
     accountTier: Int,
     accountStatus: String,
-    latestKycStatus: String,
     onEditProfile: () -> Unit,
     onChangePassword: () -> Unit,
     onManageTransactionPin: () -> Unit,
     onOpenAccountUpgrade: () -> Unit,
+    kycEnabled: Boolean,
     profilePhoto: ImageBitmap?,
     photoLoading: Boolean,
     photoMessage: String?,
     onPhotoSelected: (ByteArray, String) -> Unit,
     onRemovePhoto: () -> Unit,
-    kycEnabled: Boolean,
-    onOpenKyc: () -> Unit,
     onOpenBeneficiaries: () -> Unit,
     onLogout: () -> Unit
 ) {
@@ -1845,7 +1844,7 @@ private fun ProfileScreen(
                     Text("Tier $accountTier", color = Color(0xFFFFC94A), fontWeight = FontWeight.Bold)
                 }
                 Text(accountStatus.replaceFirstChar { it.uppercase() }, color = if (accountStatus == "active") Success else Muted, fontSize = 12.sp)
-                Button(onClick = onOpenAccountUpgrade, modifier = Modifier.fillMaxWidth(),
+                Button(onClick = onOpenAccountUpgrade, enabled = kycEnabled, modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = Teal)) {
                     Text("Upgrade account", color = Color.White)
                 }
@@ -1859,14 +1858,14 @@ private fun ProfileScreen(
                 ReceiptDetailRow("Email", email.ifBlank { "Not available" })
                 ReceiptDetailRow("Phone", phone.ifBlank { "Not available" })
                 ReceiptDetailRow("Address", address.ifBlank { "Not added" })
-                OutlinedButton(onClick = onEditProfile, modifier = Modifier.fillMaxWidth()) { Text("Edit profile") }
+                if (kycEnabled) OutlinedButton(onClick = onEditProfile, modifier = Modifier.fillMaxWidth()) { Text("Edit profile") }
             }
         }
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
             shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Saved beneficiaries", color = Ink, fontWeight = FontWeight.SemiBold)
-                OutlinedButton(onClick = onOpenBeneficiaries, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = onOpenBeneficiaries, enabled = kycEnabled, modifier = Modifier.fillMaxWidth()) {
                     Text("Manage saved accounts")
                 }
             }
@@ -1875,11 +1874,13 @@ private fun ProfileScreen(
             shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Security", color = Ink, fontWeight = FontWeight.SemiBold)
-                OutlinedButton(onClick = onManageTransactionPin, modifier = Modifier.fillMaxWidth()) {
-                    Text("Transaction PIN")
-                }
-                OutlinedButton(onClick = onChangePassword, modifier = Modifier.fillMaxWidth()) {
-                    Text("Change password")
+                if (kycEnabled) {
+                    OutlinedButton(onClick = onManageTransactionPin, modifier = Modifier.fillMaxWidth()) {
+                        Text("Transaction PIN")
+                    }
+                    OutlinedButton(onClick = onChangePassword, modifier = Modifier.fillMaxWidth()) {
+                        Text("Change password")
+                    }
                 }
             }
         }
@@ -2164,7 +2165,7 @@ private fun KycScreen(token: String, initialDocumentType: String, onBack: () -> 
             .padding(horizontal = 16.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        TextButton(onClick = onBack) { Text("‹  Back to profile", color = Teal) }
+        TextButton(onClick = onBack) { Text("‹  Back to account upgrade", color = Teal) }
         Text("Account verification", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         Text("Submit your own identity document for review by an authorized administrator.",
             color = Muted, fontSize = 13.sp)
