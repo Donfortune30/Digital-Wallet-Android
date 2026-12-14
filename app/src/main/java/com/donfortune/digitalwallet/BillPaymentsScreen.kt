@@ -45,6 +45,7 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit) {
     var selectedCategory by remember(token) { mutableStateOf<BillCategoryUi?>(null) }
     var selectedBiller by remember(token) { mutableStateOf<BillPaymentOption?>(null) }
     var selectedProduct by remember(token) { mutableStateOf<BillPaymentOption?>(null) }
+    var page by remember(token) { mutableIntStateOf(0) }
     var customerId by remember(token) { mutableStateOf("") }
     var validation by remember(token) { mutableStateOf<BillCustomerValidation?>(null) }
     var loading by remember(token) { mutableStateOf(token != null) }
@@ -81,6 +82,7 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit) {
 
     fun chooseCategory(category: BillCategoryUi) {
         selectedCategory = category
+        page = 1
         selectedBiller = null
         selectedProduct = null
         billers = emptyList()
@@ -102,6 +104,7 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit) {
 
     fun chooseBiller(biller: BillPaymentOption) {
         selectedBiller = biller
+        page = 2
         selectedProduct = null
         products = emptyList()
         customerId = ""
@@ -124,12 +127,12 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            IconButton(onClick = onBack) {
+            IconButton(onClick = { if (page > 0) page -= 1 else onBack() }) {
                 Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onBackground)
             }
             Column {
-                Text("Bill payments", color = MaterialTheme.colorScheme.onBackground, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-                Text("Airtime, data, electricity and TV", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                Text(when (page) { 0 -> "Bill payments"; 1 -> selectedCategory?.title ?: "Choose provider"; 2 -> selectedBiller?.name ?: "Choose product"; else -> "Customer details" }, color = MaterialTheme.colorScheme.onBackground, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Step ${page + 1} of 4 · MARKPAY", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             }
         }
 
@@ -144,8 +147,8 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit) {
             }
         }
 
-        Text("Choose a service", color = MaterialTheme.colorScheme.onBackground, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        when {
+        if (page == 0) Text("Choose a service", color = MaterialTheme.colorScheme.onBackground, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        if (page == 0) when {
             loading -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFFFFB347))
                 Text("Loading provider catalogue…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
@@ -173,7 +176,7 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit) {
             }
         }
 
-        selectedCategory?.let { category ->
+        if (page == 1) selectedCategory?.let { category ->
             Text("Choose " + category.title + " provider", color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             if (actionLoading && billers.isEmpty()) Text("Loading billers…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             billers.forEach { biller ->
@@ -188,12 +191,13 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit) {
             }
         }
 
-        selectedBiller?.let { biller ->
+        if (page == 2) selectedBiller?.let { biller ->
             Text("Choose a " + biller.name + " product", color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             if (actionLoading && products.isEmpty()) Text("Loading products…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             products.forEach { product ->
                 Card(Modifier.fillMaxWidth().clickable(enabled = !actionLoading) {
                     selectedProduct = product
+                    page = 3
                     validation = null
                     message = null
                     error = null
@@ -208,7 +212,7 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit) {
             }
         }
 
-        selectedProduct?.let { product ->
+        if (page == 3) selectedProduct?.let { product ->
             Text("Customer details", color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             OutlinedTextField(value = customerId, onValueChange = {
                 customerId = it.take(80); validation = null; message = null; error = null
