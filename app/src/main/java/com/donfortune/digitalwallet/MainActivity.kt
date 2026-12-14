@@ -1096,14 +1096,14 @@ private fun createReceiptImage(context: android.content.Context, receipt: Transa
     val width = 1080; val height = 1900
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = NativeCanvas(bitmap)
-    val navy = android.graphics.Color.rgb(7, 20, 38)
-    val card = android.graphics.Color.rgb(16, 36, 59)
-    val orange = android.graphics.Color.rgb(255, 138, 0)
-    val white = android.graphics.Color.rgb(244, 246, 250)
-    val muted = android.graphics.Color.rgb(184, 199, 216)
-    val green = android.graphics.Color.rgb(53, 197, 138)
-    val amber = android.graphics.Color.rgb(255, 179, 71)
-    canvas.drawColor(navy)
+    val navy = android.graphics.Color.rgb(255, 255, 255)
+    val card = android.graphics.Color.rgb(255, 255, 255)
+    val orange = android.graphics.Color.rgb(32, 198, 154)
+    val white = android.graphics.Color.rgb(37, 43, 51)
+    val muted = android.graphics.Color.rgb(130, 137, 146)
+    val green = android.graphics.Color.rgb(24, 185, 149)
+    val amber = android.graphics.Color.rgb(202, 138, 40)
+    canvas.drawColor(android.graphics.Color.rgb(245, 246, 248))
     val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = card }
     canvas.drawRoundRect(RectF(48f, 48f, 1032f, 1432f), 42f, 42f, backgroundPaint)
     backgroundPaint.color = orange
@@ -1125,12 +1125,12 @@ private fun createReceiptImage(context: android.content.Context, receipt: Transa
         return y
     }
     drawText("MARKPAY", 100f, 165f, 58f, navy, true)
-    drawText("OFFICIAL TRANSACTION RECEIPT", 100f, 390f, 28f, muted, true)
+    drawText("Transaction Details", 100f, 390f, 28f, white, true)
     drawText(receipt.transactionType.uppercase(Locale.ROOT), 100f, 455f, 40f, white, true)
     drawText("₦${formatMoney(receipt.amount)}", 100f, 565f, 76f, white, true)
     val statusColor = if (receipt.status.equals("Successful", true)) green else amber
     drawText("STATUS  ·  ${receipt.status.uppercase(Locale.ROOT)}", 100f, 635f, 26f, statusColor, true)
-    val divider = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(48, 68, 93); strokeWidth = 2f }
+    val divider = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(225, 228, 232); strokeWidth = 2f }
     canvas.drawLine(100f, 700f, 980f, 700f, divider)
     val rows = listOf(
         "STATUS" to receipt.status,
@@ -1159,9 +1159,9 @@ private fun createReceiptImage(context: android.content.Context, receipt: Transa
     }
     canvas.drawLine(100f, y - 8f, 980f, y - 8f, divider)
     y += 35f
-    drawText("IMPORTANT NOTE", 100f, y, 21f, muted, true)
+    drawText("MORE SUPPORT", 100f, y, 21f, muted, true)
     val noteEnd = drawWrapped(receipt.note, 100f, y + 48f, 880f, 24f, white)
-    drawText("Thank you for using MarkPay", 100f, noteEnd + 90f, 25f, orange, true)
+    drawText("Thank you for using MARKPAY", 100f, noteEnd + 90f, 25f, orange, true)
     drawText("Keep this receipt for your records.", 100f, noteEnd + 130f, 19f, muted)
     val directory = File(context.cacheDir, "receipts").apply { mkdirs() }
     val file = File(directory, "markpay-receipt-${System.currentTimeMillis()}.png")
