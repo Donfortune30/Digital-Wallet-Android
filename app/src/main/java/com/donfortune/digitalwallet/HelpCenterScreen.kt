@@ -1,6 +1,7 @@
 package com.donfortune.digitalwallet
 
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +41,11 @@ private val HelpCard = Color(0xFF172D46)
 internal fun HelpCenterScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     var expandedQuestion by remember { mutableStateOf<String?>(null) }
+    var remoteSupport by remember { mutableStateOf<CustomerSupport?>(null) }
+    var supportError by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        try { remoteSupport = WalletApi.getPublicSupport() } catch (_: Exception) { supportError = true }
+    }
     val faqs = listOf(
         "How do I add money?" to "Open Add Money, enter the amount and follow the payment-provider instructions. Your wallet should only be credited after MARKPAY verifies the payment on its server. A successful redirect alone is not proof of credit.",
         "Why has my deposit not appeared?" to "Check Wallet activity and refresh your balance. If the provider reports success but your wallet is not credited, contact support with the transaction reference. Do not make repeated payments while the first one is unresolved.",
@@ -50,6 +57,8 @@ internal fun HelpCenterScreen(onBack: () -> Unit) {
         "How do I report a transaction problem?" to "Open Wallet activity and note the transaction reference, date, amount and displayed status. Contact support with those details. Never include your password, transaction PIN or one-time codes."
     )
 
+    val displayedFaqs = remoteSupport?.faqs?.takeIf { it.isNotEmpty() }?.map { it.question to it.answer } ?: faqs
+
     Column(
         Modifier.fillMaxSize().background(HelpCanvas).verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 18.dp),
@@ -60,7 +69,7 @@ internal fun HelpCenterScreen(onBack: () -> Unit) {
         Text("Answers and account-safety guidance for MARKPAY customers.", color = HelpMuted, fontSize = 13.sp)
         Text("FREQUENTLY ASKED QUESTIONS", color = HelpOrange, fontSize = 13.sp, fontWeight = FontWeight.Bold)
 
-        faqs.forEach { (question, answer) ->
+        displayedFaqs.forEach { (question, answer) ->
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = HelpCard)
@@ -91,6 +100,23 @@ internal fun HelpCenterScreen(onBack: () -> Unit) {
             }
         }
 
+        remoteSupport?.let { support ->
+            val contacts = listOf(
+                support.email.takeIf { it.isNotBlank() }?.let { "Email: $it" },
+                support.phone.takeIf { it.isNotBlank() }?.let { "Phone: $it" },
+                support.address.takeIf { it.isNotBlank() }?.let { "Address: $it" }
+            ).filterNotNull()
+            if (contacts.isNotEmpty()) {
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = HelpCard)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("MARKPAY support contacts", color = HelpInk, fontWeight = FontWeight.Bold)
+                        contacts.forEach { Text(it, color = HelpMuted, fontSize = 13.sp) }
+                    }
+                }
+            }
+        }
+        if (supportError) Text("Live support details could not be loaded. You can still review the help articles below.", color = HelpMuted, fontSize = 12.sp)
+
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF062543))
@@ -106,13 +132,18 @@ internal fun HelpCenterScreen(onBack: () -> Unit) {
                 )
                 Button(
                     onClick = {
-                        val intent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_SUBJECT, "MARKPAY customer support request")
-                            putExtra(
-                                Intent.EXTRA_TEXT,
-                                "Hello MARKPAY Support,\n\nI need help with:\n\nTransaction reference (if applicable):\n\nThank you."
-                            )
+                        val email = remoteSupport?.email.orEmpty()
+                        val intent = if (email.isNotBlank()) {
+                            Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$email")).apply {
+                                putExtra(Intent.EXTRA_SUBJECT, "MARKPAY customer support request")
+                                putExtra(Intent.EXTRA_TEXT, "Hello MARKPAY Support,\n\nI need help with:\n\nTransaction reference (if applicable):\n\nThank you.")
+                            }
+                        } else {
+                            Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "MARKPAY customer support request")
+                                putExtra(Intent.EXTRA_TEXT, "Hello MARKPAY Support,\n\nI need help with:\n\nTransaction reference (if applicable):\n\nThank you.")
+                            }
                         }
                         context.startActivity(Intent.createChooser(intent, "Contact MARKPAY support"))
                     },
