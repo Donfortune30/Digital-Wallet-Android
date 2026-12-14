@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.*
@@ -30,6 +31,7 @@ private fun billCategoryIcon(code: String, name: String): ImageVector {
         key.contains("airtime") || key.contains("voice") -> Icons.Filled.PhoneAndroid
         key.contains("data") || key.contains("internet") -> Icons.Filled.Wifi
         key.contains("electric") || key.contains("power") -> Icons.Filled.Bolt
+        key.contains("education") || key.contains("epin") || key.contains("e-pin") -> Icons.Filled.School
         else -> Icons.Filled.Tv
     }
 }
