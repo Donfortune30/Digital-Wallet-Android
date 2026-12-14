@@ -108,7 +108,8 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit) {
                 Text("MARKPAY BILL PAYMENTS", color = Color(0xFFFFB347), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text("Coming soon", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "We are preparing Monnify bill-payment services. You can view the supported service types below, but purchases are not open yet.",
+                    readiness?.message
+                        ?: "We are preparing Monnify bill-payment services. Purchases are not open yet.",
                     color = Color(0xFFB8C7D8), fontSize = 13.sp
                 )
             }
