@@ -260,7 +260,7 @@ private fun WalletApp() {
             transactionReceipt != null -> transactionReceipt = null
             selectedService != null -> selectedService = null
             selectedTab == "Settings" -> selectedTab = "More"
-            selectedTab == "Savings" -> selectedTab = "More"
+            selectedTab in setOf("Savings", "QuickSavings", "TargetLockSavings") -> selectedTab = "More"
             selectedTab == "More" -> selectedTab = "Profile"
             selectedTab == "Notifications" -> selectedTab = "Home"
             selectedTab == "KYC" -> selectedTab = "AccountUpgrade"
@@ -587,7 +587,25 @@ private fun WalletApp() {
                         onAdminChat = { selectedTab = "AdminChat" }
                     )
                     "AdminChat" -> AdminChatComingSoonScreen(onBack = { selectedTab = "More" })
-                    "Savings" -> SavingsScreen(onBack = { selectedTab = "Home" })
+                    "Savings" -> SavingsScreen(
+                        onBack = { selectedTab = "Home" },
+                        onQuickSavings = { selectedTab = "QuickSavings" },
+                        onTargetLockSavings = { selectedTab = "TargetLockSavings" }
+                    )
+                    "QuickSavings" -> SavingsProductScreen(
+                        title = "Quick Savings",
+                        subtitle = "Flexible savings for goals you may need sooner.",
+                        description = "Quick Savings is designed for flexible contributions and access under clearly published plan rules. Before activation, MARKPAY will show eligible contribution methods, withdrawal conditions, fees and any approved returns.",
+                        icon = Icons.Filled.AccountBalance,
+                        onBack = { selectedTab = "Savings" }
+                    )
+                    "TargetLockSavings" -> SavingsProductScreen(
+                        title = "Target Lock Savings",
+                        subtitle = "A dedicated plan for a defined savings target.",
+                        description = "Choose a target amount and intended timeframe. Funds will be subject to the approved lock period, maturity date and early-withdrawal conditions. These terms will be shown separately from Quick Savings before activation.",
+                        icon = Icons.Filled.VerifiedUser,
+                        onBack = { selectedTab = "Savings" }
+                    )
                     "Settings" -> AppSettingsScreen(
                         isLightTheme = isLightTheme,
                         onThemeChanged = { isLightTheme = it },
@@ -654,7 +672,8 @@ private fun WalletApp() {
                         onServiceSelected = { selectedService = it },
                         onViewAllTransactions = { selectedTab = "Wallet" },
                         onNotificationsClick = { selectedTab = "Notifications" },
-                        onOpenSavings = { selectedTab = "Savings" }
+                        onOpenQuickSavings = { selectedTab = "QuickSavings" },
+                        onOpenTargetLockSavings = { selectedTab = "TargetLockSavings" }
                     )
                     "Wallet" -> ActivityScreen(
                         padding = padding,
@@ -1526,7 +1545,8 @@ private fun HomeScreen(
     onServiceSelected: (WalletService) -> Unit,
     onViewAllTransactions: () -> Unit,
     onNotificationsClick: () -> Unit,
-    onOpenSavings: () -> Unit
+    onOpenQuickSavings: () -> Unit,
+    onOpenTargetLockSavings: () -> Unit
 ) {
     var balanceVisible by remember { mutableStateOf(true) }
     val recent = transactions.take(2)
@@ -1587,21 +1607,21 @@ private fun HomeScreen(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Savings plans", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                TextButton(onClick = onOpenSavings) { Text("Explore", color = Color(0xFFFFC94A), fontSize = 12.sp) }
+                TextButton(onClick = { onOpenQuickSavings() }) { Text("Explore", color = Color(0xFFFFC94A), fontSize = 12.sp) }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Card(onClick = onOpenSavings, modifier = Modifier.weight(1f), shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = ElevatedSurface)) {
+                Card(onClick = onOpenQuickSavings, modifier = Modifier.weight(1f), shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = ElevatedSurface)) {
                     Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Icon(Icons.Filled.AccountBalance, contentDescription = null, tint = Color(0xFFFFC94A), modifier = Modifier.size(22.dp))
+                        Icon(Icons.Filled.AccountBalance, contentDescription = "Quick Savings", tint = Color(0xFFFFC94A), modifier = Modifier.size(22.dp))
                         Text("Quick Savings", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        Text("Flexible goals · Coming soon", color = Teal, fontSize = 11.sp)
+                        Text("Flexible contributions and access · Coming soon", color = Teal, fontSize = 11.sp)
                     }
                 }
-                Card(onClick = onOpenSavings, modifier = Modifier.weight(1f), shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = ElevatedSurface)) {
+                Card(onClick = onOpenTargetLockSavings, modifier = Modifier.weight(1f), shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = ElevatedSurface)) {
                     Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = Color(0xFFFFC94A), modifier = Modifier.size(22.dp))
+                        Icon(Icons.Filled.VerifiedUser, contentDescription = "Target Lock Savings", tint = Color(0xFFFFC94A), modifier = Modifier.size(22.dp))
                         Text("Target Lock", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        Text("Save to a target · Coming soon", color = Teal, fontSize = 11.sp)
+                        Text("Goal amount and lock period · Coming soon", color = Teal, fontSize = 11.sp)
                     }
                 }
             }
@@ -2333,16 +2353,36 @@ fun MpInitialsLogo(size: androidx.compose.ui.unit.Dp) {
 
 @Composable
 private fun ProfileNavigationRow(title: String, subtitle: String, onClick: () -> Unit) {
+    val icon = when (title) {
+        "More" -> Icons.Filled.MoreVert
+        "Settings" -> Icons.Filled.Settings
+        "What's new" -> Icons.Filled.NewReleases
+        "FAQs & Support", "Help Center" -> Icons.Filled.Help
+        "24/7 Admin chat" -> Icons.Filled.Chat
+        "Notifications" -> Icons.Filled.Notifications
+        "Saved beneficiaries" -> Icons.Filled.AccountBalance
+        "Savings plans" -> Icons.Filled.Savings
+        "Transaction PIN" -> Icons.Filled.Lock
+        "Manage signed-in devices" -> Icons.Filled.PhoneAndroid
+        "Change password" -> Icons.Filled.Security
+        "Edit profile" -> Icons.Filled.Person
+        else -> Icons.Filled.ChevronRight
+    }
     Card(onClick = onClick, modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
         shape = RoundedCornerShape(14.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Surface(Modifier.size(38.dp), shape = RoundedCornerShape(12.dp), color = KoboGreenContainer) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = title, tint = Teal, modifier = Modifier.size(21.dp))
+                }
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Text(subtitle, color = Muted, fontSize = 13.sp)
             }
-            Text("›", color = Teal, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Icon(Icons.Filled.ChevronRight, contentDescription = "Open $title", tint = Teal)
         }
     }
 }
@@ -2382,7 +2422,7 @@ private fun AdminChatComingSoonScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun SavingsScreen(onBack: () -> Unit) {
+private fun SavingsScreen(onBack: () -> Unit, onQuickSavings: () -> Unit, onTargetLockSavings: () -> Unit) {
     Column(
         Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 18.dp),
@@ -2402,6 +2442,9 @@ private fun SavingsScreen(onBack: () -> Unit) {
                 Text("Interest and access terms will be displayed before activation.", color = Ink,
                     fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Text("Coming soon", color = Teal, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                OutlinedButton(onClick = onQuickSavings, modifier = Modifier.fillMaxWidth()) {
+                    Text("View Quick Savings details")
+                }
             }
         }
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
@@ -2414,11 +2457,47 @@ private fun SavingsScreen(onBack: () -> Unit) {
                 Text("Plan-specific returns and maturity terms are not published yet.", color = Ink,
                     fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Text("Coming soon", color = Teal, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                OutlinedButton(onClick = onTargetLockSavings, modifier = Modifier.fillMaxWidth()) {
+                    Text("View Target Lock details")
+                }
             }
         }
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF352A1C)),
             shape = RoundedCornerShape(14.dp)) {
             Text("Savings deposits are not open. MARKPAY will publish the approved financial partner, funding arrangement, interest or return terms, fees and withdrawal conditions before accepting funds.",
+                Modifier.padding(14.dp), color = Color(0xFFFFD9A6), fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun SavingsProductScreen(
+    title: String,
+    subtitle: String,
+    description: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onBack: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState())
+        .padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        TextButton(onClick = onBack) { Text("‹  Back to Savings", color = Teal) }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+            shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Surface(Modifier.size(52.dp), shape = RoundedCornerShape(16.dp), color = KoboGreenContainer) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(icon, contentDescription = title, tint = Teal, modifier = Modifier.size(29.dp))
+                    }
+                }
+                Text(title, color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text(subtitle, color = Teal, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(description, color = Muted, fontSize = 14.sp)
+                Text("Coming soon", color = Teal, fontWeight = FontWeight.Bold)
+            }
+        }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF352A1C)),
+            shape = RoundedCornerShape(14.dp)) {
+            Text("Deposits are not open. No money will be taken and no returns are accruing. The approved provider, rates or returns, fees, lock period and withdrawal rules will be shown before activation.",
                 Modifier.padding(14.dp), color = Color(0xFFFFD9A6), fontSize = 12.sp)
         }
     }
