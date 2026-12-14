@@ -1169,6 +1169,7 @@ private fun NotificationsScreen(
 ) {
     var notifications by remember { mutableStateOf<List<CustomerNotification>>(emptyList()) }
     var unreadCount by remember { mutableStateOf(0) }
+    var expandedNotificationIds by remember { mutableStateOf(setOf<String>()) }
     var loading by remember { mutableStateOf(true) }
     var updating by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -1237,7 +1238,18 @@ private fun NotificationsScreen(
                 }
             }
         } else notifications.forEach { item ->
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
+            Card(onClick = {
+                expandedNotificationIds = if (item.id in expandedNotificationIds) expandedNotificationIds - item.id else expandedNotificationIds + item.id
+                if (item.readAt == null && token != null) {
+                    scope.launch {
+                        runCatching { WalletApi.markNotificationRead(token, item.id) }.onSuccess {
+                            notifications = notifications.map { n -> if (n.id == item.id) n.copy(readAt = "read") else n }
+                            unreadCount = (unreadCount - 1).coerceAtLeast(0)
+                            onUnreadCountChanged(unreadCount)
+                        }
+                    }
+                }
+            }, modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
                 containerColor = if (item.readAt == null) Color(0xFF18334D) else ElevatedSurface
             ), shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -1249,10 +1261,28 @@ private fun NotificationsScreen(
                             Text("NEW", color = Color(0xFFFFB45E), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    Text(item.message, color = Muted, fontSize = 13.sp)
+                    Text(item.message, color = Muted, fontSize = 13.sp,
+                        maxLines = if (item.id in expandedNotificationIds) Int.MAX_VALUE else 1)
+                    Text(if (item.id in expandedNotificationIds) "Tap to collapse" else "Tap to expand",
+                        color = Teal, fontSize = 11.sp)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(item.createdAt.replace('T', ' ').take(16), color = Muted, fontSize = 13.sp)
+                        if (token != null) {
+                            TextButton(enabled = !updating, onClick = {
+                                scope.launch {
+                                    updating = true
+                                    try {
+                                        WalletApi.deleteNotification(token, item.id)
+                                        notifications = notifications.filterNot { it.id == item.id }
+                                        if (item.readAt == null) unreadCount = (unreadCount - 1).coerceAtLeast(0)
+                                        onUnreadCountChanged(unreadCount)
+                                    } catch (failure: Exception) {
+                                        error = failure.message ?: "Notification could not be deleted."
+                                    } finally { updating = false }
+                                }
+                            }) { Text("Delete", color = Color(0xFFFF8A80), fontSize = 12.sp) }
+                        }
                         if (item.readAt == null && token != null) {
                             TextButton(enabled = !updating, onClick = {
                                 scope.launch {
