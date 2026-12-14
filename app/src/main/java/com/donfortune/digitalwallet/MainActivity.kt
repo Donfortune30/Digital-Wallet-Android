@@ -1634,7 +1634,7 @@ private fun HomeScreen(
                     rowServices.forEach { service ->
                         Card(
                             onClick = { onServiceSelected(service) },
-                            modifier = Modifier.weight(1f).height(96.dp),
+                            modifier = Modifier.weight(1f).height(108.dp),
                             shape = RoundedCornerShape(16.dp),
                             colors = CardDefaults.cardColors(containerColor = ElevatedSurface)
                         ) {
@@ -1658,7 +1658,10 @@ private fun HomeScreen(
                                     tint = Color(0xFFFFC94A),
                                     modifier = Modifier.size(26.dp)
                                 )
-                                Text(service.name, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(service.name, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(service.description, color = Muted, fontSize = 9.sp, maxLines = 1)
+                                }
                             }
                         }
                     }
