@@ -581,9 +581,10 @@ private fun WalletApp() {
                         onHelp = { selectedTab = "HelpCenter" },
                         onNotifications = { selectedTab = "Notifications" },
                         onBeneficiaries = { if (!isDemoSession) selectedTab = "Beneficiaries" },
-                        onSettings = { selectedTab = "Settings" },
-                        onSavings = { selectedTab = "Savings" }
+                        onSavings = { selectedTab = "Savings" },
+                        onAdminChat = { selectedTab = "AdminChat" }
                     )
+                    "AdminChat" -> AdminChatComingSoonScreen(onBack = { selectedTab = "More" })
                     "Savings" -> SavingsScreen(onBack = { selectedTab = "Home" })
                     "Settings" -> AppSettingsScreen(
                         isLightTheme = isLightTheme,
@@ -784,7 +785,7 @@ private fun AccountUpgradeScreen(
     val reviewPending = latestKycStatus == "pending"
     Column(Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp)) {
-        TextButton(onClick = onBack) { Text("‹  Back to profile", color = Teal) }
+        TextButton(onClick = onBack) { Text("‹  Back to Home", color = Teal) }
         Text("Wallet account upgrade", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
             shape = RoundedCornerShape(16.dp)) {
@@ -2346,7 +2347,7 @@ private fun ProfileNavigationRow(title: String, subtitle: String, onClick: () ->
 @Composable
 private fun MoreScreen(
     onBack: () -> Unit, onHelp: () -> Unit, onNotifications: () -> Unit,
-    onBeneficiaries: () -> Unit, onSettings: () -> Unit, onSavings: () -> Unit
+    onBeneficiaries: () -> Unit, onSavings: () -> Unit, onAdminChat: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState())
         .padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -2355,13 +2356,25 @@ private fun MoreScreen(
             MpInitialsLogo(40.dp)
             Text("More", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         }
-        ProfileNavigationRow("Help Center", "Answers and customer support", onHelp)
-        ProfileNavigationRow("Notifications", "View account and transaction alerts", onNotifications)
+        ProfileNavigationRow("What's new", "Explore MARKPAY features and updates", onSavings)
+        ProfileNavigationRow("FAQs & Support", "Help articles, app contact, configured email and phone", onHelp)
+        ProfileNavigationRow("24/7 Admin chat", "Secure customer chat · Coming soon", onAdminChat)
+        ProfileNavigationRow("Notifications", "View and manage account alerts", onNotifications)
         ProfileNavigationRow("Saved beneficiaries", "Manage saved bank accounts", onBeneficiaries)
-        ProfileNavigationRow("Savings", "Quick Savings and Target Lock Savings", onSavings)
-        ProfileNavigationRow("Settings", "Theme and app preferences", onSettings)
+        ProfileNavigationRow("Savings plans", "Quick Savings and Target Lock Savings", onSavings)
         Text("MARKPAY · Secure digital wallet", color = Muted, fontSize = 13.sp,
             modifier = Modifier.padding(top = 10.dp))
+    }
+}
+
+@Composable
+private fun AdminChatComingSoonScreen(onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(Canvas).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        TextButton(onClick = onBack) { Text("‹  Back to More", color = Teal) }
+        Text("24/7 Admin chat", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        Text("Secure in-app messaging with MARKPAY support is being prepared. Until it is available, use the Help Center's configured support email or phone.",
+            color = Muted, fontSize = 14.sp)
+        Text("Coming soon", color = Teal, fontWeight = FontWeight.Bold)
     }
 }
 
