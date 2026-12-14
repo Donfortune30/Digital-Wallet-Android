@@ -258,6 +258,7 @@ private fun WalletApp() {
             transactionReceipt != null -> transactionReceipt = null
             selectedService != null -> selectedService = null
             selectedTab == "Settings" -> selectedTab = "More"
+            selectedTab == "Savings" -> selectedTab = "More"
             selectedTab == "More" -> selectedTab = "Profile"
             selectedTab == "Notifications" -> selectedTab = "Home"
             selectedTab == "KYC" -> selectedTab = "AccountUpgrade"
@@ -479,7 +480,7 @@ private fun WalletApp() {
         Scaffold(
             containerColor = Canvas,
             bottomBar = {
-                if (selectedService == null && transactionReceipt == null && selectedTab !in setOf("Notifications", "KYC", "Beneficiaries", "EditProfile", "ChangePassword", "TransactionPIN", "AccountUpgrade", "DeviceSessions", "More", "Settings")) NavigationBar(containerColor = CardSurface) {
+                if (selectedService == null && transactionReceipt == null && selectedTab !in setOf("Notifications", "KYC", "Beneficiaries", "EditProfile", "ChangePassword", "TransactionPIN", "AccountUpgrade", "DeviceSessions", "More", "Settings", "Savings")) NavigationBar(containerColor = CardSurface) {
                     listOf("Home", "Wallet", "Services", "Profile").forEach { item ->
                         NavigationBarItem(
                             selected = selectedTab == item,
@@ -573,8 +574,10 @@ private fun WalletApp() {
                         onHelp = { selectedTab = "HelpCenter" },
                         onNotifications = { selectedTab = "Notifications" },
                         onBeneficiaries = { if (!isDemoSession) selectedTab = "Beneficiaries" },
-                        onSettings = { selectedTab = "Settings" }
+                        onSettings = { selectedTab = "Settings" },
+                        onSavings = { selectedTab = "Savings" }
                     )
+                    "Savings" -> SavingsScreen(onBack = { selectedTab = "More" })
                     "Settings" -> AppSettingsScreen(
                         isLightTheme = isLightTheme,
                         onThemeChanged = { isLightTheme = it },
@@ -2261,7 +2264,7 @@ private fun ProfileNavigationRow(title: String, subtitle: String, onClick: () ->
 @Composable
 private fun MoreScreen(
     onBack: () -> Unit, onHelp: () -> Unit, onNotifications: () -> Unit,
-    onBeneficiaries: () -> Unit, onSettings: () -> Unit
+    onBeneficiaries: () -> Unit, onSettings: () -> Unit, onSavings: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState())
         .padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -2273,9 +2276,53 @@ private fun MoreScreen(
         ProfileNavigationRow("Help Center", "Answers and customer support", onHelp)
         ProfileNavigationRow("Notifications", "View account and transaction alerts", onNotifications)
         ProfileNavigationRow("Saved beneficiaries", "Manage saved bank accounts", onBeneficiaries)
+        ProfileNavigationRow("Savings", "Quick Savings and Target Lock Savings", onSavings)
         ProfileNavigationRow("Settings", "Theme and app preferences", onSettings)
         Text("MARKPAY · Secure digital wallet", color = Muted, fontSize = 13.sp,
             modifier = Modifier.padding(top = 10.dp))
+    }
+}
+
+@Composable
+private fun SavingsScreen(onBack: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        TextButton(onClick = onBack) { Text("‹  Back to More", color = Teal) }
+        Text("Savings", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("Choose a savings style that matches your goal. MARKPAY is preparing these plans for launch.",
+            color = Muted, fontSize = 13.sp)
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+            shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("QUICK SAVINGS", color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("Flexible savings", color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("For money you may need sooner. The plan is being designed for flexible contributions and withdrawals under its final terms.",
+                    color = Muted, fontSize = 13.sp)
+                Text("Interest and access terms will be displayed before activation.", color = Ink,
+                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("Coming soon", color = Teal, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+            shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("TARGET LOCK SAVINGS", color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("Save towards a target", color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("Set a savings goal and timeframe. Funds will be subject to the lock period and withdrawal conditions disclosed before you join.",
+                    color = Muted, fontSize = 13.sp)
+                Text("Plan-specific returns and maturity terms are not published yet.", color = Ink,
+                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("Coming soon", color = Teal, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF352A1C)),
+            shape = RoundedCornerShape(14.dp)) {
+            Text("Savings deposits are not open. MARKPAY will publish the approved financial partner, funding arrangement, interest or return terms, fees and withdrawal conditions before accepting funds.",
+                Modifier.padding(14.dp), color = Color(0xFFFFD9A6), fontSize = 12.sp)
+        }
     }
 }
 
