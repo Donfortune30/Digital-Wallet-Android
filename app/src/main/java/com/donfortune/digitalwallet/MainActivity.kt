@@ -489,7 +489,7 @@ private fun WalletApp() {
                 }
             },
             bottomBar = {
-                if (selectedService == null && transactionReceipt == null && selectedTab !in setOf("Notifications", "KYC", "Beneficiaries", "EditProfile", "ChangePassword", "TransactionPIN", "AccountUpgrade", "DeviceSessions", "Settings", "Savings", "HelpCenter")) NavigationBar(containerColor = CardSurface) {
+                if (selectedService == null && transactionReceipt == null && selectedTab !in setOf("Notifications", "KYC", "Beneficiaries", "EditProfile", "ChangePassword", "TransactionPIN", "AccountUpgrade", "DeviceSessions", "Settings", "Savings", "HelpCenter", "BillPaymentHistory")) NavigationBar(containerColor = CardSurface) {
                     listOf("Home", "Wallet", "Services", "Profile", "More").forEach { item ->
                         NavigationBarItem(
                             selected = selectedTab == item,
@@ -538,7 +538,8 @@ private fun WalletApp() {
                     } else if (service.name in setOf("Airtime", "Data", "TV", "Electricity", "E-pin")) {
                         BillPaymentsScreen(
                             token = if (isDemoSession) null else authToken,
-                            onBack = { selectedService = null }
+                            onBack = { selectedService = null },
+                            onHistory = { selectedService = null; selectedTab = "BillPaymentHistory" }
                         )
                     } else {
                         ServiceFormScreen(
@@ -576,6 +577,7 @@ private fun WalletApp() {
                     }
                 }
                 else -> when (selectedTab) {
+                    "BillPaymentHistory" -> BillPaymentHistoryScreen(token = authToken!!, onBack = { selectedTab = "Services" })
                     "DeviceSessions" -> DeviceSessionsScreen(token = authToken!!, onBack = { selectedTab = "Profile" })
                     "HelpCenter" -> HelpCenterScreen(onBack = { selectedTab = "Profile" })
                     "Notifications" -> NotificationsScreen(token = authToken, onBack = { selectedTab = "Home" }, onUnreadCountChanged = { unreadNotificationCount = it })
@@ -2963,3 +2965,77 @@ private fun KycScreen(token: String, accountTier: Int, initialDocumentType: Stri
 
 private fun formatMoney(amount: Double): String =
     String.format(Locale.US, "%,.2f", amount)
+
+@Composable
+private fun BillPaymentHistoryScreen(token: String, onBack: () -> Unit) {
+    var items by remember(token) { mutableStateOf<List<BillPaymentHistoryItem>>(emptyList()) }
+    var loading by remember(token) { mutableStateOf(true) }
+    var error by remember(token) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    suspend fun refresh() {
+        loading = true
+        error = null
+        try {
+            items = WalletApi.getBillPaymentHistory(token)
+        } catch (failure: Exception) {
+            error = failure.message ?: "Bill-payment history could not be loaded."
+        } finally {
+            loading = false
+        }
+    }
+    LaunchedEffect(token) { refresh() }
+
+    Column(
+        Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        TextButton(onClick = onBack) { Text("‹  Back to services", color = Teal) }
+        Text("Bill-payment history", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("Your recent bill-payment activity and processing status.", color = Muted, fontSize = 13.sp)
+        OutlinedButton(onClick = { scope.launch { refresh() } }, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
+            Text(if (loading) "Refreshing…" else "Refresh history", color = Ink)
+        }
+        if (loading && items.isEmpty()) {
+            Text("Loading your bill-payment history…", color = Muted, fontSize = 13.sp)
+        } else if (error != null) {
+            Text(error!!, color = Color(0xFFFFB4B4), fontSize = 13.sp)
+        } else if (items.isEmpty()) {
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+                shape = RoundedCornerShape(14.dp)) {
+                Text("No bill-payment transactions found.", Modifier.padding(16.dp), color = Muted, fontSize = 13.sp)
+            }
+        } else items.forEach { item ->
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+                shape = RoundedCornerShape(14.dp)) {
+                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(item.productCode.ifBlank { "Bill payment" }, color = Ink, fontWeight = FontWeight.Bold)
+                        Text(item.status.replace('_', ' ').replaceFirstChar { it.uppercase() },
+                            color = when (item.status.lowercase()) {
+                                "succeeded", "successful" -> Success
+                                "failed", "reversed" -> Color(0xFFFF8B8B)
+                                else -> Color(0xFFFFC078)
+                            }, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                    BillHistoryRow("Amount", "₦" + formatMoney(item.amountKobo / 100.0))
+                    BillHistoryRow("Created", item.createdAt.replace('T', ' ').take(16))
+                    BillHistoryRow("Last updated", item.updatedAt.replace('T', ' ').take(16))
+                    item.completedAt?.let { BillHistoryRow("Completed", it.replace('T', ' ').take(16)) }
+                    Text("Reference: " + item.id, color = Muted, fontSize = 11.sp)
+                }
+            }
+        }
+        Text("This history is read-only. It does not initiate another purchase or debit your wallet.",
+            color = Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun BillHistoryRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, color = Muted, fontSize = 12.sp)
+        Text(value, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    }
+}
