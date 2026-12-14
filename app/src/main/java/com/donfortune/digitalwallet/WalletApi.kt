@@ -110,21 +110,21 @@ object WalletApi {
 
     suspend fun getBillPaymentCategories(token: String): List<BillPaymentOption> {
         val response = request(path = "/v1/bill-payments/categories", token = token)
-        return parseBillPaymentOptions(response.optJSONArray("categories"), listOf("categoryCode", "category_code", "code"),
+        return parseBillPaymentOptions(response.optJSONArray("categories") ?: response.optJSONObject("categories")?.optJSONArray("content") ?: response.optJSONObject("categories")?.optJSONArray("data"), listOf("categoryCode", "category_code", "code"),
             listOf("categoryName", "category_name", "name"), listOf("description", "categoryDescription"))
     }
 
     suspend fun getBillers(token: String, categoryCode: String): List<BillPaymentOption> {
         val encoded = URLEncoder.encode(categoryCode, Charsets.UTF_8.name())
         val response = request(path = "/v1/bill-payments/billers?categoryCode=$encoded", token = token)
-        return parseBillPaymentOptions(response.optJSONArray("billers"), listOf("billerCode", "biller_code", "code"),
+        return parseBillPaymentOptions(response.optJSONArray("billers") ?: response.optJSONObject("billers")?.optJSONArray("content") ?: response.optJSONObject("billers")?.optJSONArray("data"), listOf("billerCode", "biller_code", "code"),
             listOf("billerName", "biller_name", "name"), listOf("description", "billerDescription"))
     }
 
     suspend fun getBillProducts(token: String, billerCode: String): List<BillPaymentOption> {
         val encoded = URLEncoder.encode(billerCode, Charsets.UTF_8.name())
         val response = request(path = "/v1/bill-payments/products?billerCode=$encoded", token = token)
-        return parseBillPaymentOptions(response.optJSONArray("products"), listOf("productCode", "product_code", "code"),
+        return parseBillPaymentOptions(response.optJSONArray("products") ?: response.optJSONObject("products")?.optJSONArray("content") ?: response.optJSONObject("products")?.optJSONArray("data"), listOf("productCode", "product_code", "code"),
             listOf("productName", "product_name", "name"), listOf("description", "productDescription"))
     }
 
