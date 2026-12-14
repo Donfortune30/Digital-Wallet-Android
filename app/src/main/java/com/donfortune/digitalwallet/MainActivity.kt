@@ -59,6 +59,8 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
@@ -498,7 +500,7 @@ private fun WalletApp() {
                                         "Wallet" -> Icons.Filled.AccountBalanceWallet
                                         "Services" -> Icons.Filled.GridView
                                         "Profile" -> Icons.Filled.Person
-                                        else -> Icons.Filled.MoreHoriz
+                                        else -> Icons.Filled.MoreVert
                                     },
                                     contentDescription = item
                                 )
@@ -1589,14 +1591,14 @@ private fun HomeScreen(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Card(onClick = onOpenSavings, modifier = Modifier.weight(1f), shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = ElevatedSurface)) {
                     Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Icon(Icons.Filled.Savings, contentDescription = null, tint = Color(0xFFFFC94A), modifier = Modifier.size(22.dp))
+                        Icon(Icons.Filled.AccountBalance, contentDescription = null, tint = Color(0xFFFFC94A), modifier = Modifier.size(22.dp))
                         Text("Quick Savings", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         Text("Flexible goals · Coming soon", color = Teal, fontSize = 11.sp)
                     }
                 }
                 Card(onClick = onOpenSavings, modifier = Modifier.weight(1f), shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = ElevatedSurface)) {
                     Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Icon(Icons.Filled.Lock, contentDescription = null, tint = Color(0xFFFFC94A), modifier = Modifier.size(22.dp))
+                        Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = Color(0xFFFFC94A), modifier = Modifier.size(22.dp))
                         Text("Target Lock", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         Text("Save to a target · Coming soon", color = Teal, fontSize = 11.sp)
                     }
