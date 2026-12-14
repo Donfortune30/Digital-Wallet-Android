@@ -97,6 +97,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -1557,48 +1558,70 @@ private fun HomeScreen(
     ) {
         Card(
             Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF062543))
         ) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (isDemoSession) "AVAILABLE BALANCE · DEMO" else "AVAILABLE BALANCE", color = Muted, fontSize = 13.sp)
-                    IconButton(onClick = { balanceVisible = !balanceVisible }) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(if (isDemoSession) "AVAILABLE BALANCE · DEMO" else "AVAILABLE BALANCE",
+                        color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    IconButton(onClick = { balanceVisible = !balanceVisible }, modifier = Modifier.size(34.dp)) {
                         Icon(
                             imageVector = if (balanceVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
                             contentDescription = if (balanceVisible) "Hide wallet balance" else "Show wallet balance",
-                            tint = Ink
+                            tint = Ink,
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                 }
-                Text(if (balanceVisible) "₦${formatMoney(balance)}" else "₦ ••••••",
-                    color = Ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    if (isDemoSession) "DEMO ACCOUNT" else if (accountStatusLoaded) "TIER $accountTier · " + accountStatus.uppercase(Locale.ROOT) + " ACCOUNT" else if (accountStatusLoading) "CHECKING ACCOUNT STATUS…" else "ACCOUNT STATUS UNAVAILABLE",
-                    color = Color(0xFFFFC94A), fontSize = 13.sp, fontWeight = FontWeight.Bold
-                )
-                Text(
-                    when {
-                        isDemoSession -> "Demo balance · not real funds"
-                        isBalanceRefreshing -> "Refreshing balance…"
-                        balanceUpdatedAt != null -> "Last updated $balanceUpdatedAt"
-                        else -> "Wallet balance"
-                    },
-                    color = Muted, fontSize = 13.sp
-                )
-                if (!balanceError.isNullOrBlank()) Text(balanceError, color = Color(0xFFFFB4B4), fontSize = 13.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(if (balanceVisible) "₦${formatMoney(balance)}" else "₦ ••••••",
+                            color = Ink, fontSize = 27.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(
+                            when {
+                                isDemoSession -> "DEMO ACCOUNT"
+                                accountStatusLoaded -> "TIER $accountTier · " + accountStatus.uppercase(Locale.ROOT) + " ACCOUNT"
+                                accountStatusLoading -> "CHECKING ACCOUNT STATUS…"
+                                else -> "ACCOUNT STATUS UNAVAILABLE"
+                            },
+                            color = Color(0xFFFFC94A), fontSize = 11.sp, fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Text(
+                        when {
+                            isDemoSession -> "Demo balance"
+                            isBalanceRefreshing -> "Refreshing…"
+                            balanceUpdatedAt != null -> "Updated $balanceUpdatedAt"
+                            else -> "Wallet balance"
+                        },
+                        color = Muted, fontSize = 10.sp, textAlign = TextAlign.End
+                    )
+                }
+                if (!balanceError.isNullOrBlank()) {
+                    Text(balanceError, color = Color(0xFFFFB4B4), fontSize = 11.sp)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
                     Button(
                         onClick = { onServiceSelected(WalletService("Add money", "＋", "Paystack test checkout")) },
+                        modifier = Modifier.weight(1f).height(40.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF073C5B))
-                    ) { Text("＋  Add Money", color = Ink) }
+                    ) { Text("＋  Add Money", color = Ink, fontSize = 12.sp) }
                     OutlinedButton(
                         onClick = onViewAllTransactions,
+                        modifier = Modifier.weight(1f).height(40.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Ink)
-                    ) { Text("◷  History") }
+                    ) { Text("◷  History", fontSize = 12.sp) }
                     if (!isDemoSession) {
-                        TextButton(onClick = onRefreshBalance, enabled = !isBalanceRefreshing) {
-                            Text(if (isBalanceRefreshing) "…" else "↻", color = Ink, fontSize = 18.sp)
+                        IconButton(onClick = onRefreshBalance, enabled = !isBalanceRefreshing,
+                            modifier = Modifier.size(40.dp)) {
+                            Text(if (isBalanceRefreshing) "…" else "↻", color = Ink, fontSize = 19.sp)
                         }
                     }
                 }
