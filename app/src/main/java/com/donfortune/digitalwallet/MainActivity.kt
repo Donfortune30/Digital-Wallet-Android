@@ -539,7 +539,7 @@ private fun WalletApp() {
                         BillPaymentsScreen(
                             token = if (isDemoSession) null else authToken,
                             onBack = { selectedService = null },
-                            onHistory = { selectedTab = "BillPaymentHistory" }
+                            onHistory = { selectedService = null; selectedTab = "BillPaymentHistory" }
                         )
                     } else {
                         ServiceFormScreen(
@@ -577,7 +577,7 @@ private fun WalletApp() {
                     }
                 }
                 else -> when (selectedTab) {
-                    "BillPaymentHistory" -> BillPaymentHistoryScreen(token = authToken!!, onBack = { selectedTab = "Home" })
+                    "BillPaymentHistory" -> BillPaymentHistoryScreen(token = authToken!!, onBack = { selectedTab = "Services" })
                     "DeviceSessions" -> DeviceSessionsScreen(token = authToken!!, onBack = { selectedTab = "Profile" })
                     "HelpCenter" -> HelpCenterScreen(onBack = { selectedTab = "Profile" })
                     "Notifications" -> NotificationsScreen(token = authToken, onBack = { selectedTab = "Home" }, onUnreadCountChanged = { unreadNotificationCount = it })
