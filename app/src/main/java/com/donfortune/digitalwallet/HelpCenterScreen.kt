@@ -101,16 +101,31 @@ internal fun HelpCenterScreen(onBack: () -> Unit) {
         }
 
         remoteSupport?.let { support ->
-            val contacts = listOf(
-                support.email.takeIf { it.isNotBlank() }?.let { "Email: $it" },
-                support.phone.takeIf { it.isNotBlank() }?.let { "Phone: $it" },
-                support.address.takeIf { it.isNotBlank() }?.let { "Address: $it" }
-            ).filterNotNull()
-            if (contacts.isNotEmpty()) {
+            val hasEmail = support.email.isNotBlank()
+            val hasPhone = support.phone.isNotBlank()
+            val hasAddress = support.address.isNotBlank()
+            if (hasEmail || hasPhone || hasAddress) {
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = HelpCard)) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("MARKPAY support contacts", color = HelpInk, fontWeight = FontWeight.Bold)
-                        contacts.forEach { Text(it, color = HelpMuted, fontSize = 13.sp) }
+                        if (hasEmail) {
+                            Text(support.email, color = HelpMuted, fontSize = 13.sp)
+                            TextButton(onClick = {
+                                val emailIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${Uri.encode(support.email)}")).apply {
+                                    putExtra(Intent.EXTRA_SUBJECT, "MARKPAY customer support request")
+                                    putExtra(Intent.EXTRA_TEXT, "Hello MARKPAY Support,\n\nI need help with:\n\nTransaction reference (if applicable):\n\nThank you.")
+                                }
+                                context.startActivity(Intent.createChooser(emailIntent, "Email MARKPAY support"))
+                            }) { Text("Email support", color = HelpOrange) }
+                        }
+                        if (hasPhone) {
+                            Text(support.phone, color = HelpMuted, fontSize = 13.sp)
+                            TextButton(onClick = {
+                                val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(support.phone)}"))
+                                context.startActivity(Intent.createChooser(dialIntent, "Call MARKPAY support"))
+                            }) { Text("Call support", color = HelpOrange) }
+                        }
+                        if (hasAddress) Text("Address: ${support.address}", color = HelpMuted, fontSize = 13.sp)
                     }
                 }
             }
