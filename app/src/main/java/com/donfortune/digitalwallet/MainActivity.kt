@@ -1462,6 +1462,7 @@ private fun AuthScreen(
     }
 }
 
+// Home-level actions stay in the app bar; customer support lives under More.
 @Composable
 private fun HomeHeader(
     customerName: String,
