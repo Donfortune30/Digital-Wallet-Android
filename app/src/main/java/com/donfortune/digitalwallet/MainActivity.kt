@@ -2356,17 +2356,17 @@ private fun ProfileNavigationRow(title: String, subtitle: String, onClick: () ->
     val icon = when (title) {
         "More" -> Icons.Filled.MoreVert
         "Settings" -> Icons.Filled.Settings
-        "What's new" -> Icons.Filled.NewReleases
-        "FAQs & Support", "Help Center" -> Icons.Filled.Help
-        "24/7 Admin chat" -> Icons.Filled.Chat
+        "What's new" -> Icons.Filled.Bolt
+        "FAQs & Support", "Help Center" -> Icons.Filled.VerifiedUser
+        "24/7 Admin chat" -> Icons.Filled.AccountBalanceWallet
         "Notifications" -> Icons.Filled.Notifications
         "Saved beneficiaries" -> Icons.Filled.AccountBalance
-        "Savings plans" -> Icons.Filled.Savings
-        "Transaction PIN" -> Icons.Filled.Lock
+        "Savings plans" -> Icons.Filled.AccountBalanceWallet
+        "Transaction PIN" -> Icons.Filled.VerifiedUser
         "Manage signed-in devices" -> Icons.Filled.PhoneAndroid
-        "Change password" -> Icons.Filled.Security
+        "Change password" -> Icons.Filled.VerifiedUser
         "Edit profile" -> Icons.Filled.Person
-        else -> Icons.Filled.ChevronRight
+        else -> Icons.Filled.GridView
     }
     Card(onClick = onClick, modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
@@ -2382,7 +2382,7 @@ private fun ProfileNavigationRow(title: String, subtitle: String, onClick: () ->
                 Text(title, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Text(subtitle, color = Muted, fontSize = 13.sp)
             }
-            Icon(Icons.Filled.ChevronRight, contentDescription = "Open $title", tint = Teal)
+            Text("›", color = Teal, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
