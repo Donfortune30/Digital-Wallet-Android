@@ -22,6 +22,9 @@ data class CustomerProfile(val fullName: String, val email: String, val phone: S
 
 class WalletApiException(message: String, val statusCode: Int) : IllegalStateException(message)
 
+data class PublicSupportFaq(val id: Int, val question: String, val answer: String)
+data class CustomerSupport(val email: String, val phone: String, val address: String, val faqs: List<PublicSupportFaq>)
+
 data class BillPaymentReadiness(
     val provider: String,
     val providerActivationConfirmed: Boolean,
@@ -57,6 +60,29 @@ data class ApiTransaction(
 
 object WalletApi {
     private const val BASE_URL = "https://digital-wallet-api-0qch.onrender.com"
+
+    suspend fun getPublicSupport(): CustomerSupport {
+        val response = request(path = "/v1/support")
+        val details = response.optJSONObject("support") ?: JSONObject()
+        val items = response.optJSONArray("faqs")
+        val faqs = buildList {
+            if (items != null) {
+                for (index in 0 until items.length()) {
+                    val item = items.optJSONObject(index) ?: continue
+                    val id = item.optInt("id", -1)
+                    val question = item.optString("question").trim()
+                    val answer = item.optString("answer").trim()
+                    if (id > 0 && question.isNotBlank() && answer.isNotBlank()) add(PublicSupportFaq(id, question, answer))
+                }
+            }
+        }
+        return CustomerSupport(
+            email = details.optString("email").takeUnless { it == "null" }.orEmpty(),
+            phone = details.optString("phone").takeUnless { it == "null" }.orEmpty(),
+            address = details.optString("address").takeUnless { it == "null" }.orEmpty(),
+            faqs = faqs
+        )
+    }
 
     suspend fun getBillPaymentReadiness(token: String): BillPaymentReadiness {
         val response = request(path = "/v1/bill-payments/readiness", token = token)
