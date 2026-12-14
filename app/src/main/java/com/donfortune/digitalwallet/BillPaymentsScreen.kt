@@ -1,5 +1,7 @@
 package com.donfortune.digitalwallet
 
+import androidx.activity.compose.BackHandler
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -85,6 +87,7 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit
     }
 
     LaunchedEffect(token) { refresh() }
+    BackHandler(enabled = page > 0) { page -= 1 }
 
     fun chooseCategory(category: BillCategoryUi) {
         selectedCategory = category
