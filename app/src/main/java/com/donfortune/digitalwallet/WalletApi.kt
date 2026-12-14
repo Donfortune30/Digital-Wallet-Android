@@ -410,6 +410,11 @@ object WalletApi {
         if (!response.optBoolean("success")) throw IllegalStateException("The notification could not be marked as read.")
     }
 
+    suspend fun deleteNotification(token: String, notificationId: String) {
+        val response = request(path = "/v1/me/notifications/$notificationId", method = "DELETE", token = token)
+        if (!response.optBoolean("success")) throw IllegalStateException("The notification could not be deleted.")
+    }
+
     suspend fun markAllNotificationsRead(token: String): Int {
         val response = request(path = "/v1/me/notifications/read-all", method = "PATCH", token = token)
         if (!response.optBoolean("success")) throw IllegalStateException("Notifications could not be marked as read.")
