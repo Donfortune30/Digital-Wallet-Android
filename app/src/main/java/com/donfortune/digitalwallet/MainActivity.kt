@@ -479,9 +479,15 @@ private fun WalletApp() {
         } else {
         Scaffold(
             containerColor = Canvas,
+            topBar = {
+                if (selectedTab == "Home" && selectedService == null && transactionReceipt == null) {
+                    HomeHeader(currentUser ?: "Customer", profilePhoto, unreadNotificationCount,
+                        { selectedTab = "Notifications" }, { selectedTab = "Settings" })
+                }
+            },
             bottomBar = {
-                if (selectedService == null && transactionReceipt == null && selectedTab !in setOf("Notifications", "KYC", "Beneficiaries", "EditProfile", "ChangePassword", "TransactionPIN", "AccountUpgrade", "DeviceSessions", "More", "Settings", "Savings")) NavigationBar(containerColor = CardSurface) {
-                    listOf("Home", "Wallet", "Services", "Profile").forEach { item ->
+                if (selectedService == null && transactionReceipt == null && selectedTab !in setOf("Notifications", "KYC", "Beneficiaries", "EditProfile", "ChangePassword", "TransactionPIN", "AccountUpgrade", "DeviceSessions", "Settings", "Savings", "HelpCenter")) NavigationBar(containerColor = CardSurface) {
+                    listOf("Home", "Wallet", "Services", "Profile", "More").forEach { item ->
                         NavigationBarItem(
                             selected = selectedTab == item,
                             onClick = { selectedTab = item },
@@ -491,7 +497,8 @@ private fun WalletApp() {
                                         "Home" -> Icons.Filled.Home
                                         "Wallet" -> Icons.Filled.AccountBalanceWallet
                                         "Services" -> Icons.Filled.GridView
-                                        else -> Icons.Filled.Person
+                                        "Profile" -> Icons.Filled.Person
+                                        else -> Icons.Filled.MoreHoriz
                                     },
                                     contentDescription = item
                                 )
@@ -570,14 +577,14 @@ private fun WalletApp() {
                     "HelpCenter" -> HelpCenterScreen(onBack = { selectedTab = "Profile" })
                     "Notifications" -> NotificationsScreen(token = authToken, onBack = { selectedTab = "Home" }, onUnreadCountChanged = { unreadNotificationCount = it })
                     "More" -> MoreScreen(
-                        onBack = { selectedTab = "Profile" },
+                        onBack = { selectedTab = "Home" },
                         onHelp = { selectedTab = "HelpCenter" },
                         onNotifications = { selectedTab = "Notifications" },
                         onBeneficiaries = { if (!isDemoSession) selectedTab = "Beneficiaries" },
                         onSettings = { selectedTab = "Settings" },
                         onSavings = { selectedTab = "Savings" }
                     )
-                    "Savings" -> SavingsScreen(onBack = { selectedTab = "More" })
+                    "Savings" -> SavingsScreen(onBack = { selectedTab = "Home" })
                     "Settings" -> AppSettingsScreen(
                         isLightTheme = isLightTheme,
                         onThemeChanged = { isLightTheme = it },
@@ -643,7 +650,8 @@ private fun WalletApp() {
                         },
                         onServiceSelected = { selectedService = it },
                         onViewAllTransactions = { selectedTab = "Wallet" },
-                        onNotificationsClick = { selectedTab = "Notifications" }
+                        onNotificationsClick = { selectedTab = "Notifications" },
+                        onOpenSavings = { selectedTab = "Savings" }
                     )
                     "Wallet" -> ActivityScreen(
                         padding = padding,
@@ -1040,7 +1048,7 @@ private fun TransactionReceiptScreen(
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(if (isSuccess) "✓" else "!", color = if (isSuccess) Success else Color(0xFFFFB347), fontSize = 32.sp)
                 Text(if (isSuccess) "TRANSACTION SUCCESSFUL" else "TRANSACTION STATUS", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text("₦${formatMoney(receipt.amount)}", color = Ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Text("₦${formatMoney(receipt.amount)}", color = Ink, fontSize = 27.sp, fontWeight = FontWeight.Bold)
                 Text(receipt.transactionType, color = Muted, fontSize = 13.sp)
             }
         }
@@ -1414,6 +1422,49 @@ private fun AuthScreen(
 }
 
 @Composable
+private fun HomeHeader(
+    customerName: String,
+    profilePhoto: ImageBitmap?,
+    unreadNotificationCount: Int,
+    onNotificationsClick: () -> Unit,
+    onSettingsClick: () -> Unit
+) {
+    Row(Modifier.fillMaxWidth().background(Canvas).padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Surface(Modifier.size(42.dp), shape = RoundedCornerShape(21.dp), color = KoboGreenContainer) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (profilePhoto != null) Image(bitmap = profilePhoto, contentDescription = "Profile photo",
+                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    else Text(customerName.trim().take(1).uppercase(), color = Color(0xFFFFC94A), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("MARKPAY", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("Welcome, " + customerName.substringBefore(' '), color = Muted, fontSize = 13.sp)
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onNotificationsClick) {
+                Box {
+                    Icon(Icons.Filled.Notifications, contentDescription = "Notifications", tint = Ink, modifier = Modifier.size(24.dp))
+                    if (unreadNotificationCount > 0) {
+                        Surface(Modifier.align(Alignment.TopEnd), shape = RoundedCornerShape(10.dp), color = Color(0xFFE84B4B)) {
+                            Text(if (unreadNotificationCount > 99) "99+" else unreadNotificationCount.toString(),
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp), color = Color.White,
+                                fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+            IconButton(onClick = onSettingsClick) {
+                Icon(Icons.Filled.Settings, contentDescription = "App settings", tint = Ink, modifier = Modifier.size(23.dp))
+            }
+        }
+    }
+}
+
+@Composable
 private fun HomeScreen(
     padding: PaddingValues,
     balance: Double,
@@ -1432,7 +1483,8 @@ private fun HomeScreen(
     onRefreshBalance: () -> Unit,
     onServiceSelected: (WalletService) -> Unit,
     onViewAllTransactions: () -> Unit,
-    onNotificationsClick: () -> Unit
+    onNotificationsClick: () -> Unit,
+    onOpenSavings: () -> Unit
 ) {
     var balanceVisible by remember { mutableStateOf(true) }
     val recent = transactions.take(2)
@@ -1441,43 +1493,12 @@ private fun HomeScreen(
             .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(Modifier.size(42.dp), shape = RoundedCornerShape(21.dp), color = KoboGreenContainer) {
-                    androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
-                        if (profilePhoto != null) {
-                            Image(bitmap = profilePhoto, contentDescription = "Profile photo",
-                                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                        } else {
-                            Text(customerName.trim().take(1).uppercase(), color = Color(0xFFFFC94A),
-                                fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text("MARKPAY", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Text("Welcome, ${customerName.substringBefore(' ')}", color = Muted, fontSize = 13.sp)
-                }
-            }
-            IconButton(onClick = onNotificationsClick) {
-                Box {
-                    Icon(Icons.Filled.Notifications, contentDescription = if (unreadNotificationCount > 0) "Notifications, $unreadNotificationCount unread" else "Notifications",
-                        tint = Ink, modifier = Modifier.size(25.dp))
-                    if (unreadNotificationCount > 0) {
-                        Surface(Modifier.align(Alignment.TopEnd).size(9.dp), shape = RoundedCornerShape(5.dp),
-                            color = Color(0xFFFF8A00)) {}
-                    }
-                }
-            }
-        }
         Card(
             Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF062543))
         ) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(if (isDemoSession) "AVAILABLE BALANCE · DEMO" else "AVAILABLE BALANCE", color = Muted, fontSize = 13.sp)
                     IconButton(onClick = { balanceVisible = !balanceVisible }) {
@@ -1520,6 +1541,29 @@ private fun HomeScreen(
                     }
                 }
             }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Savings plans", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = onOpenSavings) { Text("Explore", color = Color(0xFFFFC94A), fontSize = 12.sp) }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Card(onClick = onOpenSavings, modifier = Modifier.weight(1f), shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = ElevatedSurface)) {
+                    Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Icon(Icons.Filled.Savings, contentDescription = null, tint = Color(0xFFFFC94A), modifier = Modifier.size(22.dp))
+                        Text("Quick Savings", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text("Flexible goals · Coming soon", color = Teal, fontSize = 11.sp)
+                    }
+                }
+                Card(onClick = onOpenSavings, modifier = Modifier.weight(1f), shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = ElevatedSurface)) {
+                    Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Icon(Icons.Filled.Lock, contentDescription = null, tint = Color(0xFFFFC94A), modifier = Modifier.size(22.dp))
+                        Text("Target Lock", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text("Save to a target · Coming soon", color = Teal, fontSize = 11.sp)
+                    }
+                }
+            }
+            Text("Savings deposits are not open yet. Approved partner and plan terms will be shown before launch.", color = Muted, fontSize = 11.sp)
         }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Services", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
