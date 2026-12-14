@@ -166,6 +166,7 @@ object WalletApi {
         billerCode: String,
         productCode: String,
         amountKobo: Long,
+        transactionPin: String,
         idempotencyKey: String
     ): BillPaymentIntent {
         val response = request(
@@ -177,6 +178,7 @@ object WalletApi {
                 .put("billerCode", billerCode)
                 .put("productCode", productCode)
                 .put("amountKobo", amountKobo)
+                .put("transactionPin", transactionPin)
                 .put("idempotencyKey", idempotencyKey),
             token = token
         )
