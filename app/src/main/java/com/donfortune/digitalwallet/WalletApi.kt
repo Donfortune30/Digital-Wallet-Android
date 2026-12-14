@@ -133,18 +133,20 @@ object WalletApi {
             listOf("billerName", "biller_name", "name"), listOf("description", "billerDescription"))
     }
 
-    suspend fun getBillProducts(token: String, billerCode: String): List<BillPaymentOption> {
+    suspend fun getBillProducts(token: String, categoryCode: String, billerCode: String): List<BillPaymentOption> {
+        val category = URLEncoder.encode(categoryCode, Charsets.UTF_8.name())
         val encoded = URLEncoder.encode(billerCode, Charsets.UTF_8.name())
-        val response = request(path = "/v1/bill-payments/products?billerCode=$encoded", token = token)
+        val response = request(path = "/v1/bill-payments/products?categoryCode=$category&billerCode=$encoded", token = token)
         return parseBillPaymentOptions(response.optJSONArray("products") ?: response.optJSONObject("products")?.optJSONArray("content") ?: response.optJSONObject("products")?.optJSONArray("data"), listOf("productCode", "product_code", "code"),
             listOf("productName", "product_name", "name"), listOf("description", "productDescription"))
     }
 
-    suspend fun validateBillCustomer(token: String, productCode: String, customerId: String): BillCustomerValidation {
+    suspend fun validateBillCustomer(token: String, categoryCode: String, billerCode: String, productCode: String, customerId: String): BillCustomerValidation {
         val response = request(
             path = "/v1/bill-payments/validate-customer",
             method = "POST",
-            body = JSONObject().put("productCode", productCode).put("customerId", customerId.trim()),
+            body = JSONObject().put("categoryCode", categoryCode).put("billerCode", billerCode)
+                .put("productCode", productCode).put("customerId", customerId.trim()),
             token = token
         )
         val result = response.optJSONObject("validation") ?: throw IllegalStateException("The provider returned an invalid validation response.")
@@ -160,6 +162,8 @@ object WalletApi {
     suspend fun prepareBillPaymentIntent(
         token: String,
         validationId: String,
+        categoryCode: String,
+        billerCode: String,
         productCode: String,
         amountKobo: Long,
         idempotencyKey: String
@@ -169,6 +173,8 @@ object WalletApi {
             method = "POST",
             body = JSONObject()
                 .put("validationId", validationId)
+                .put("categoryCode", categoryCode)
+                .put("billerCode", billerCode)
                 .put("productCode", productCode)
                 .put("amountKobo", amountKobo)
                 .put("idempotencyKey", idempotencyKey),
