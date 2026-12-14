@@ -233,7 +233,8 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit
         }
 
         if (page == 1) selectedCategory?.let { category ->
-            Text("Choose a provider for " + category.title, color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold)\n            Text("Only providers listed in this " + category.title.lowercase() + " category are shown.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            Text("Choose a provider for " + category.title, color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("Only providers listed in this " + category.title.lowercase() + " category are shown.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             if (actionLoading && billers.isEmpty()) Text("Loading billers…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             billers.forEach { biller ->
                 Card(Modifier.fillMaxWidth().clickable(enabled = !actionLoading) { chooseBiller(biller) },
@@ -248,7 +249,8 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit
         }
 
         if (page == 2) selectedBiller?.let { biller ->
-            Text("Choose a " + categoryProductTitle(selectedCategory) + " product", color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold)\n            Text("Products below belong to the selected provider in this service only.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            Text("Choose a " + categoryProductTitle(selectedCategory) + " product", color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("Products below belong to the selected provider in this service only.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             if (actionLoading && products.isEmpty()) Text("Loading products…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             products.forEach { product ->
                 Card(Modifier.fillMaxWidth().clickable(enabled = !actionLoading) {
@@ -272,7 +274,8 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit
         }
 
         if (page == 3) selectedProduct?.let { product ->
-            Text(selectedCategory?.serviceKind?.displayName ?: "Customer details", color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold)\n            Text(selectedCategory?.serviceKind?.customerHint.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            Text(selectedCategory?.serviceKind?.displayName ?: "Customer details", color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(selectedCategory?.serviceKind?.customerHint.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             OutlinedTextField(value = customerId, onValueChange = {
                 customerId = it.take(80); validation = null; message = null; error = null
             }, modifier = Modifier.fillMaxWidth(), label = { Text(selectedCategory?.serviceKind?.customerField ?: "Customer reference") }, singleLine = true)
