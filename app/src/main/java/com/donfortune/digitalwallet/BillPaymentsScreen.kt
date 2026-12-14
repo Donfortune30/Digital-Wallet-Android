@@ -21,9 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -89,7 +86,6 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit
     var customerId by remember(token) { mutableStateOf("") }
     var validation by remember(token) { mutableStateOf<BillCustomerValidation?>(null) }
     var amountNaira by remember(token) { mutableStateOf("") }
-    var transactionPin by remember(token) { mutableStateOf("") }
     var preparedIntent by remember(token) { mutableStateOf<BillPaymentIntent?>(null) }
     var idempotencyKey by remember(token) { mutableStateOf<String?>(null) }
     var loading by remember(token) { mutableStateOf(token != null) }
@@ -260,7 +256,6 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit
                 Card(Modifier.fillMaxWidth().clickable(enabled = !actionLoading) {
                     selectedProduct = product
                     amountNaira = product.amount?.toString().orEmpty()
-                    transactionPin = ""
                     preparedIntent = null
                     idempotencyKey = null
                     page = 3
@@ -342,15 +337,6 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit
                 readOnly = product.amount != null,
                 singleLine = true
             )
-            OutlinedTextField(
-                value = transactionPin,
-                onValueChange = { transactionPin = it.filter(Char::isDigit).take(4) },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("4-digit Transaction PIN") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
-            )
             Text("Preparing this record does not debit your wallet or purchase the bill. Payment remains unavailable until MARKPAY's partner and settlement checks are complete.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             Button(onClick = {
@@ -372,15 +358,14 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit
                             token.orEmpty(), validationId,
                             selectedCategory?.code ?: throw IllegalStateException("Choose a service first."),
                             selectedBiller?.code ?: throw IllegalStateException("Choose a provider first."),
-                            product.code, amountKobo, transactionPin, key
+                            product.code, amountKobo, key
                         )
-                        transactionPin = ""
                         message = preparedIntent?.message
                     } catch (failure: Exception) {
                         error = failure.message ?: "The transaction could not be prepared."
                     } finally { actionLoading = false }
                 }
-            }, enabled = !actionLoading && preparedIntent == null && validation?.validationId != null && transactionPin.length == 4,
+            }, enabled = !actionLoading && preparedIntent == null && validation?.validationId != null,
                 modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF8A00))) {
                 Text(if (actionLoading) "Preparing transaction…" else "Prepare transaction", color = Color.White, fontWeight = FontWeight.Bold)
             }
