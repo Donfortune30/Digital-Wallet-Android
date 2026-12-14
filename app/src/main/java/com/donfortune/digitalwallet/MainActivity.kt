@@ -1861,7 +1861,7 @@ private fun ServiceFormScreen(
                 value = transactionPin,
                 onValueChange = { transactionPin = it.filter(Char::isDigit).take(4); message = "" },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Six-digit transaction PIN") },
+                label = { Text("Four-digit transaction PIN") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 visualTransformation = PasswordVisualTransformation()
@@ -1904,7 +1904,7 @@ private fun ServiceFormScreen(
                     needsBank && !bankIsSelected -> message = "Select a bank to continue."
                     needsBank && !WalletValidation.isValidAccountNumber(target) -> message = "Account number must contain exactly 10 digits."
                     needsBank && !accountIsVerified -> message = "Wait for the account name to be verified before continuing."
-                    needsBank && !isDemoSession && !WalletValidation.isValidTransactionPin(transactionPin) -> message = "Enter your six-digit transaction PIN."
+                    needsBank && !isDemoSession && !WalletValidation.isValidTransactionPin(transactionPin) -> message = "Enter your four-digit transaction PIN."
                     (service.name == "Airtime" || service.name == "Data") && !WalletValidation.isValidPhoneNumber(target) -> message = "Enter a valid 11-digit Nigerian phone number."
                     !isCredit && amount > balance -> message = "Insufficient wallet balance."
                     else -> {
