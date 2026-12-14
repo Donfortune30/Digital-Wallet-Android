@@ -113,7 +113,7 @@ internal fun HelpCenterScreen(onBack: () -> Unit) {
                             TextButton(onClick = {
                                 val emailIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${Uri.encode(support.email)}")).apply {
                                     putExtra(Intent.EXTRA_SUBJECT, "MARKPAY customer support request")
-                                    putExtra(Intent.EXTRA_TEXT, "Hello MARKPAY Support,\\n\\nI need help with:\\n\\nTransaction reference (if applicable):\\n\\nThank you.")
+                                    putExtra(Intent.EXTRA_TEXT, "Hello MARKPAY Support,\n\nI need help with:\n\nTransaction reference (if applicable):\n\nThank you.")
                                 }
                                 context.startActivity(Intent.createChooser(emailIntent, "Email MARKPAY support"))
                             }) { Text("Email support", color = HelpOrange) }
