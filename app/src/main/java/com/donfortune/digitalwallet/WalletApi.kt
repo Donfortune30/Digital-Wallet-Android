@@ -40,6 +40,16 @@ data class BillPaymentOption(
     val description: String,
     val amount: Long? = null
 )
+data class BillPaymentHistoryItem(
+    val id: String,
+    val productCode: String,
+    val amountKobo: Long,
+    val currency: String,
+    val status: String,
+    val createdAt: String,
+    val updatedAt: String,
+    val completedAt: String?
+)
 data class BillCustomerValidation(
     val customerName: String,
     val customerId: String,
@@ -298,6 +308,31 @@ object WalletApi {
         val balanceKobo = response.optLong("balanceKobo", -1L)
         if (balanceKobo < 0L) throw IllegalStateException("The server returned an invalid wallet balance.")
         return balanceKobo / 100.0
+    }
+
+    suspend fun getBillPaymentHistory(token: String, limit: Int = 30, offset: Int = 0): List<BillPaymentHistoryItem> {
+        val safeLimit = limit.coerceIn(1, 50)
+        val safeOffset = offset.coerceIn(0, 10_000)
+        val response = request(path = "/v1/bill-payments/transactions?limit=$safeLimit&offset=$safeOffset", token = token)
+        val items = response.optJSONArray("transactions")
+            ?: throw IllegalStateException("The server returned an invalid bill-payment history.")
+        return buildList {
+            for (index in 0 until items.length()) {
+                val item = items.optJSONObject(index) ?: continue
+                val id = item.optString("id")
+                val amountKobo = item.optString("amountKobo").toLongOrNull() ?: item.optLong("amountKobo", -1L)
+                if (id.isNotBlank() && amountKobo >= 0L) add(BillPaymentHistoryItem(
+                    id = id,
+                    productCode = item.optString("productCode"),
+                    amountKobo = amountKobo,
+                    currency = item.optString("currency", "NGN"),
+                    status = item.optString("status", "pending"),
+                    createdAt = item.optString("createdAt"),
+                    updatedAt = item.optString("updatedAt"),
+                    completedAt = item.optString("completedAt").takeUnless { it.isBlank() || it == "null" }
+                ))
+            }
+        }
     }
 
     suspend fun getTransactions(token: String): List<ApiTransaction> {
