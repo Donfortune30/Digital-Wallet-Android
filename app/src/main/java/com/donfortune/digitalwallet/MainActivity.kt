@@ -1034,36 +1034,44 @@ private fun TransactionReceiptScreen(
     val context = LocalContext.current
     val isSuccess = receipt.status == "Successful"
     Column(
-        modifier = Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+        modifier = Modifier.fillMaxSize().background(Color(0xFFF5F6F8)).verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("‹  Back", color = Teal) }
-            Text("TRANSACTION RECEIPT", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            TextButton(onClick = onBack) { Text("‹  Back", color = Color(0xFF252B33)) }
+            Text("Transaction Details", color = Color(0xFF252B33), fontSize = 17.sp, fontWeight = FontWeight.Bold)
         }
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = CardSurface)) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White)) {
             Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (isSuccess) "✓" else "!", color = if (isSuccess) Success else Color(0xFFFFB347), fontSize = 32.sp)
-                Text(if (isSuccess) "TRANSACTION SUCCESSFUL" else "TRANSACTION STATUS", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text("₦${formatMoney(receipt.amount)}", color = Ink, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-                Text(receipt.transactionType, color = Muted, fontSize = 13.sp)
+                Text("₦${formatMoney(receipt.amount)}", color = Color(0xFF252B33), fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Surface(color = Color(0xFFE6F8F3), shape = RoundedCornerShape(7.dp)) {
+                    Text(if (isSuccess) "Successful" else receipt.status, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        color = Color(0xFF18B995), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Order Amount", color = Color(0xFF8A9098), fontSize = 13.sp)
+                    Text("₦${formatMoney(receipt.amount)}", color = Color(0xFF252B33), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                }
             }
         }
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
-            shape = RoundedCornerShape(14.dp)) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                ReceiptTableRow("STATUS", receipt.status, if (isSuccess) Success else Color(0xFFFFB347))
-                ReceiptTableRow("TRANSACTION TYPE", receipt.transactionType)
-                ReceiptTableRow("PAYMENT METHOD", receipt.method)
-                ReceiptTableRow("DATE & TIME", receipt.dateTime)
-                ReceiptTableRow("REFERENCE", receipt.reference)
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White),
+            shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                ReceiptTableRow("Date/Time", receipt.dateTime, Color(0xFF4D535B))
+                ReceiptTableRow("Transaction Type", receipt.transactionType, Color(0xFF4D535B))
+                ReceiptTableRow("Paid with", receipt.method, Color(0xFF4D535B))
+                ReceiptTableRow("Status", receipt.status, if (isSuccess) Color(0xFF18B995) else Color(0xFFCA8A28))
+                ReceiptTableRow("Transaction No.", receipt.reference, Color(0xFF4D535B))
             }
         }
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface)) {
-            Text(receipt.note, modifier = Modifier.padding(16.dp), color = Muted, fontSize = 13.sp)
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("More support", color = Color(0xFF252B33), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(receipt.note, color = Color(0xFF777E87), fontSize = 12.sp)
+            }
         }
         Button(
             onClick = {
@@ -1077,9 +1085,9 @@ private fun TransactionReceiptScreen(
                 context.startActivity(Intent.createChooser(intent, "Share MarkPay receipt"))
             },
             modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = Teal)
-        ) { Text("Share receipt", color = Color.White) }
-        Text("Keep this receipt for your records.", color = Muted, fontSize = 13.sp)
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF20C69A))
+        ) { Text("Send Receipt", color = Color.White) }
+        Text("Keep this receipt for your records.", color = Color(0xFF858B93), fontSize = 12.sp)
     }
 }
 
