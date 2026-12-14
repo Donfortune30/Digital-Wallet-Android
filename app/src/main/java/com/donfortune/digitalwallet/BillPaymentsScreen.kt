@@ -1,5 +1,7 @@
 package com.donfortune.digitalwallet
 
+import androidx.activity.compose.BackHandler
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -22,6 +24,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.util.UUID
 
 private data class BillCategoryUi(val code: String, val title: String, val description: String, val icon: ImageVector)
 
@@ -48,6 +53,9 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit
     var page by remember(token) { mutableIntStateOf(0) }
     var customerId by remember(token) { mutableStateOf("") }
     var validation by remember(token) { mutableStateOf<BillCustomerValidation?>(null) }
+    var amountNaira by remember(token) { mutableStateOf("") }
+    var preparedIntent by remember(token) { mutableStateOf<BillPaymentIntent?>(null) }
+    var idempotencyKey by remember(token) { mutableStateOf<String?>(null) }
     var loading by remember(token) { mutableStateOf(token != null) }
     var actionLoading by remember(token) { mutableStateOf(false) }
     var error by remember(token) { mutableStateOf<String?>(null) }
@@ -79,6 +87,7 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit
     }
 
     LaunchedEffect(token) { refresh() }
+    BackHandler(enabled = page > 0) { page -= 1 }
 
     fun chooseCategory(category: BillCategoryUi) {
         selectedCategory = category
@@ -131,8 +140,8 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit
                 Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onBackground)
             }
             Column {
-                Text(when (page) { 0 -> "Bill payments"; 1 -> selectedCategory?.title ?: "Choose provider"; 2 -> selectedBiller?.name ?: "Choose product"; else -> "Customer details" }, color = MaterialTheme.colorScheme.onBackground, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-                Text("Step ${page + 1} of 4 · MARKPAY", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                Text(when (page) { 0 -> "Bill payments"; 1 -> selectedCategory?.title ?: "Choose provider"; 2 -> selectedBiller?.name ?: "Choose product"; 3 -> "Customer details"; else -> "Review transaction" }, color = MaterialTheme.colorScheme.onBackground, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Step ${page + 1} of 5 · MARKPAY", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             }
         }
 
@@ -244,13 +253,80 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text("Customer verified", color = Color(0xFF8CE0B7), fontWeight = FontWeight.Bold)
                         if (result.customerName.isNotBlank()) Text(result.customerName, color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Text("Reference: " + result.customerId, color = Color(0xFFB8C7D8), fontSize = 12.sp)
-                        Text("Validation successful. Purchases are not yet enabled.", color = Color(0xFFB8C7D8), fontSize = 12.sp)
+                        Text("Customer reference: " + result.customerId, color = Color(0xFFB8C7D8), fontSize = 12.sp)
+                        Text(if (result.validationId != null) "Customer validation secured. Continue to review."
+                            else "Provider validation did not return a transaction reference. A transaction cannot be prepared yet.",
+                            color = Color(0xFFB8C7D8), fontSize = 12.sp)
+                    }
+                }
+                if (result.validationId != null) {
+                    Button(onClick = { page = 4 }, modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF8A00))) {
+                        Text("Continue to review", color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 }
             }
-            OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
-                Text("Purchase unavailable", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        if (page == 4) selectedProduct?.let { product ->
+            Text("Review your transaction", color = MaterialTheme.colorScheme.onBackground, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(selectedCategory?.title.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    Text(selectedBiller?.name.orEmpty(), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                    Text(product.name, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                    Text("Customer: " + (validation?.customerName?.takeIf { it.isNotBlank() } ?: validation?.customerId ?: customerId),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                }
+            }
+            OutlinedTextField(
+                value = amountNaira,
+                onValueChange = { amountNaira = it.filter { ch -> ch.isDigit() || ch == '.' }.take(12) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Amount (₦)") },
+                readOnly = product.amount != null,
+                singleLine = true
+            )
+            Text("Preparing this record does not debit your wallet or purchase the bill. Payment remains unavailable until MARKPAY's partner and settlement checks are complete.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            Button(onClick = {
+                scope.launch {
+                    actionLoading = true
+                    error = null
+                    message = null
+                    try {
+                        val verified = validation ?: throw IllegalStateException("Verify the customer before preparing this transaction.")
+                        val validationId = verified.validationId ?: throw IllegalStateException("The provider did not issue a transaction reference.")
+                        val naira = amountNaira.trim().toBigDecimalOrNull()
+                            ?: throw IllegalArgumentException("Enter a valid amount.")
+                        val amountKobo = naira.movePointRight(2).setScale(0, RoundingMode.UNNECESSARY).longValueExact()
+                        if (amountKobo <= 0L || amountKobo > 5_000_000_000L) {
+                            throw IllegalArgumentException("Enter an amount between ₦0.01 and ₦50,000,000.")
+                        }
+                        val key = idempotencyKey ?: UUID.randomUUID().toString().also { idempotencyKey = it }
+                        preparedIntent = WalletApi.prepareBillPaymentIntent(
+                            token.orEmpty(), validationId, product.code, amountKobo, key
+                        )
+                        message = preparedIntent?.message
+                    } catch (failure: Exception) {
+                        error = failure.message ?: "The transaction could not be prepared."
+                    } finally { actionLoading = false }
+                }
+            }, enabled = !actionLoading && preparedIntent == null && validation?.validationId != null,
+                modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF8A00))) {
+                Text(if (actionLoading) "Preparing transaction…" else "Prepare transaction", color = Color.White, fontWeight = FontWeight.Bold)
+            }
+            preparedIntent?.let { prepared ->
+                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF123B35))) {
+                    Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Transaction prepared", color = Color(0xFF8CE0B7), fontWeight = FontWeight.Bold)
+                        Text("Reference: " + prepared.transactionId, color = Color.White, fontSize = 12.sp)
+                        Text("Status: " + prepared.status, color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text(prepared.message, color = Color(0xFFB8C7D8), fontSize = 12.sp)
+                    }
+                }
             }
         }
 

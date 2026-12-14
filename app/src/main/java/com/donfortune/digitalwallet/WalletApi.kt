@@ -53,8 +53,10 @@ data class BillPaymentHistoryItem(
 data class BillCustomerValidation(
     val customerName: String,
     val customerId: String,
-    val message: String
+    val message: String,
+    val validationId: String?
 )
+data class BillPaymentIntent(val transactionId: String, val status: String, val message: String)
 data class PaystackCheckout(val reference: String, val authorizationUrl: String)
 data class BankOption(val name: String, val code: String)
 data class ResolvedBankAccount(val accountName: String, val verifiedAt: String)
@@ -146,12 +148,39 @@ object WalletApi {
             token = token
         )
         val result = response.optJSONObject("validation") ?: throw IllegalStateException("The provider returned an invalid validation response.")
+        val validationId = response.optString("validationId").takeUnless { it.isBlank() || it == "null" }
         val customerName = listOf("customerName", "customer_name", "name", "accountName")
             .firstNotNullOfOrNull { key -> result.optString(key).takeIf { it.isNotBlank() && it != "null" } }.orEmpty()
         val resolvedId = listOf("customerId", "customer_id", "meterNumber", "smartCardNumber")
             .firstNotNullOfOrNull { key -> result.optString(key).takeIf { it.isNotBlank() && it != "null" } }
             ?: customerId.trim()
-        return BillCustomerValidation(customerName, resolvedId, "Customer details verified by Monnify.")
+        return BillCustomerValidation(customerName, resolvedId, "Customer details verified by Monnify.", validationId)
+    }
+
+    suspend fun prepareBillPaymentIntent(
+        token: String,
+        validationId: String,
+        productCode: String,
+        amountKobo: Long,
+        idempotencyKey: String
+    ): BillPaymentIntent {
+        val response = request(
+            path = "/v1/bill-payments/transactions/intent",
+            method = "POST",
+            body = JSONObject()
+                .put("validationId", validationId)
+                .put("productCode", productCode)
+                .put("amountKobo", amountKobo)
+                .put("idempotencyKey", idempotencyKey),
+            token = token
+        )
+        val transactionId = response.optString("transactionId")
+        if (transactionId.isBlank()) throw IllegalStateException("The transaction intent was not confirmed.")
+        return BillPaymentIntent(
+            transactionId = transactionId,
+            status = response.optString("status", "validated"),
+            message = response.optString("message", "Transaction prepared. No payment has been made.")
+        )
     }
 
     private fun parseBillPaymentOptions(
