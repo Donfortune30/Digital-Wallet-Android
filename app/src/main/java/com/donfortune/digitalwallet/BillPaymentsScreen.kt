@@ -166,7 +166,7 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit
         scope.launch {
             actionLoading = true
             try {
-                products = WalletApi.getBillProducts(token.orEmpty(), biller.code)
+                products = WalletApi.getBillProducts(token.orEmpty(), selectedCategory?.code ?: throw IllegalStateException("Choose a service first."), biller.code)
                 if (products.isEmpty()) message = "No products are currently listed for " + biller.name + "."
             } catch (failure: Exception) {
                 error = failure.message ?: "The product list could not be loaded."
@@ -253,6 +253,9 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit
             products.forEach { product ->
                 Card(Modifier.fillMaxWidth().clickable(enabled = !actionLoading) {
                     selectedProduct = product
+                    amountNaira = product.amount?.toString().orEmpty()
+                    preparedIntent = null
+                    idempotencyKey = null
                     page = 3
                     validation = null
                     message = null
@@ -280,7 +283,7 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit
                     message = null
                     validation = null
                     try {
-                        validation = WalletApi.validateBillCustomer(token.orEmpty(), product.code, customerId)
+                        validation = WalletApi.validateBillCustomer(token.orEmpty(), selectedCategory?.code ?: throw IllegalStateException("Choose a service first."), selectedBiller?.code ?: throw IllegalStateException("Choose a provider first."), product.code, customerId)
                         message = validation?.message
                     } catch (failure: Exception) {
                         error = failure.message ?: "Customer validation failed. Check the details and try again."
@@ -349,7 +352,10 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit
                         }
                         val key = idempotencyKey ?: UUID.randomUUID().toString().also { idempotencyKey = it }
                         preparedIntent = WalletApi.prepareBillPaymentIntent(
-                            token.orEmpty(), validationId, product.code, amountKobo, key
+                            token.orEmpty(), validationId,
+                            selectedCategory?.code ?: throw IllegalStateException("Choose a service first."),
+                            selectedBiller?.code ?: throw IllegalStateException("Choose a provider first."),
+                            product.code, amountKobo, key
                         )
                         message = preparedIntent?.message
                     } catch (failure: Exception) {
