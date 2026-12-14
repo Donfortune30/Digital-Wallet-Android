@@ -6,6 +6,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 
 data class AuthSession(
     val token: String,
@@ -31,6 +32,17 @@ data class BillPaymentReadiness(
     val financialPartnerApproved: Boolean,
     val liveVendingEnabled: Boolean,
     val status: String,
+    val message: String
+)
+data class BillPaymentOption(
+    val code: String,
+    val name: String,
+    val description: String,
+    val amount: Long? = null
+)
+data class BillCustomerValidation(
+    val customerName: String,
+    val customerId: String,
     val message: String
 )
 data class PaystackCheckout(val reference: String, val authorizationUrl: String)
@@ -94,6 +106,64 @@ object WalletApi {
             status = response.optString("status", "preparation"),
             message = response.optString("message", "Bill payments are being prepared.")
         )
+    }
+
+    suspend fun getBillPaymentCategories(token: String): List<BillPaymentOption> {
+        val response = request(path = "/v1/bill-payments/categories", token = token)
+        return parseBillPaymentOptions(response.optJSONArray("categories") ?: response.optJSONObject("categories")?.optJSONArray("content") ?: response.optJSONObject("categories")?.optJSONArray("data"), listOf("categoryCode", "category_code", "code"),
+            listOf("categoryName", "category_name", "name"), listOf("description", "categoryDescription"))
+    }
+
+    suspend fun getBillers(token: String, categoryCode: String): List<BillPaymentOption> {
+        val encoded = URLEncoder.encode(categoryCode, Charsets.UTF_8.name())
+        val response = request(path = "/v1/bill-payments/billers?categoryCode=$encoded", token = token)
+        return parseBillPaymentOptions(response.optJSONArray("billers") ?: response.optJSONObject("billers")?.optJSONArray("content") ?: response.optJSONObject("billers")?.optJSONArray("data"), listOf("billerCode", "biller_code", "code"),
+            listOf("billerName", "biller_name", "name"), listOf("description", "billerDescription"))
+    }
+
+    suspend fun getBillProducts(token: String, billerCode: String): List<BillPaymentOption> {
+        val encoded = URLEncoder.encode(billerCode, Charsets.UTF_8.name())
+        val response = request(path = "/v1/bill-payments/products?billerCode=$encoded", token = token)
+        return parseBillPaymentOptions(response.optJSONArray("products") ?: response.optJSONObject("products")?.optJSONArray("content") ?: response.optJSONObject("products")?.optJSONArray("data"), listOf("productCode", "product_code", "code"),
+            listOf("productName", "product_name", "name"), listOf("description", "productDescription"))
+    }
+
+    suspend fun validateBillCustomer(token: String, productCode: String, customerId: String): BillCustomerValidation {
+        val response = request(
+            path = "/v1/bill-payments/validate-customer",
+            method = "POST",
+            body = JSONObject().put("productCode", productCode).put("customerId", customerId.trim()),
+            token = token
+        )
+        val result = response.optJSONObject("validation") ?: throw IllegalStateException("The provider returned an invalid validation response.")
+        val customerName = listOf("customerName", "customer_name", "name", "accountName")
+            .firstNotNullOfOrNull { key -> result.optString(key).takeIf { it.isNotBlank() && it != "null" } }.orEmpty()
+        val resolvedId = listOf("customerId", "customer_id", "meterNumber", "smartCardNumber")
+            .firstNotNullOfOrNull { key -> result.optString(key).takeIf { it.isNotBlank() && it != "null" } }
+            ?: customerId.trim()
+        return BillCustomerValidation(customerName, resolvedId, "Customer details verified by Monnify.")
+    }
+
+    private fun parseBillPaymentOptions(
+        items: org.json.JSONArray?,
+        codeKeys: List<String>,
+        nameKeys: List<String>,
+        descriptionKeys: List<String>
+    ): List<BillPaymentOption> {
+        if (items == null) return emptyList()
+        return buildList {
+            for (index in 0 until items.length()) {
+                val item = items.optJSONObject(index) ?: continue
+                fun firstValue(keys: List<String>): String? = keys.firstNotNullOfOrNull { key ->
+                    item.optString(key).trim().takeIf { it.isNotBlank() && it != "null" }
+                }
+                val code = firstValue(codeKeys) ?: continue
+                val name = firstValue(nameKeys) ?: continue
+                val description = firstValue(descriptionKeys).orEmpty()
+                val amount = item.optLong("amount", -1L).takeIf { it > 0L }
+                add(BillPaymentOption(code, name, description, amount))
+            }
+        }
     }
 
     suspend fun register(fullName: String, email: String, phone: String, password: String): AuthSession =

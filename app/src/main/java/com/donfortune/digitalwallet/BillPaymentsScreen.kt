@@ -1,14 +1,7 @@
 package com.donfortune.digitalwallet
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -18,23 +11,8 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -44,40 +22,54 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
-private data class BillCategoryUi(
-    val id: String,
-    val title: String,
-    val description: String,
-    val icon: ImageVector
-)
+private data class BillCategoryUi(val code: String, val title: String, val description: String, val icon: ImageVector)
 
-private val markPayBillCategories = listOf(
-    BillCategoryUi("airtime", "Airtime", "Top up supported Nigerian mobile networks.", Icons.Filled.PhoneAndroid),
-    BillCategoryUi("data", "Data", "Purchase mobile data bundles.", Icons.Filled.Wifi),
-    BillCategoryUi("electricity", "Electricity", "Pay electricity bills and buy meter tokens.", Icons.Filled.Bolt),
-    BillCategoryUi("tv", "TV subscription", "Renew supported cable and satellite TV plans.", Icons.Filled.Tv)
-)
+private fun billCategoryIcon(code: String, name: String): ImageVector {
+    val key = (code + " " + name).lowercase()
+    return when {
+        key.contains("airtime") || key.contains("voice") -> Icons.Filled.PhoneAndroid
+        key.contains("data") || key.contains("internet") -> Icons.Filled.Wifi
+        key.contains("electric") || key.contains("power") -> Icons.Filled.Bolt
+        else -> Icons.Filled.Tv
+    }
+}
 
 @Composable
 fun BillPaymentsScreen(token: String?, onBack: () -> Unit) {
     var readiness by remember(token) { mutableStateOf<BillPaymentReadiness?>(null) }
+    var categories by remember(token) { mutableStateOf<List<BillCategoryUi>>(emptyList()) }
+    var billers by remember(token) { mutableStateOf<List<BillPaymentOption>>(emptyList()) }
+    var products by remember(token) { mutableStateOf<List<BillPaymentOption>>(emptyList()) }
+    var selectedCategory by remember(token) { mutableStateOf<BillCategoryUi?>(null) }
+    var selectedBiller by remember(token) { mutableStateOf<BillPaymentOption?>(null) }
+    var selectedProduct by remember(token) { mutableStateOf<BillPaymentOption?>(null) }
+    var customerId by remember(token) { mutableStateOf("") }
+    var validation by remember(token) { mutableStateOf<BillCustomerValidation?>(null) }
     var loading by remember(token) { mutableStateOf(token != null) }
+    var actionLoading by remember(token) { mutableStateOf(false) }
     var error by remember(token) { mutableStateOf<String?>(null) }
+    var message by remember(token) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     suspend fun refresh() {
-        val sessionToken = token
-        if (sessionToken.isNullOrBlank()) {
-            error = "Sign in to check bill-payment availability."
+        if (token.isNullOrBlank()) {
+            error = "Sign in to load bill-payment services."
             loading = false
             return
         }
         loading = true
         error = null
+        message = null
         try {
-            readiness = WalletApi.getBillPaymentReadiness(sessionToken)
+            readiness = WalletApi.getBillPaymentReadiness(token)
+            categories = WalletApi.getBillPaymentCategories(token).map { item ->
+                BillCategoryUi(item.code, item.name,
+                    item.description.ifBlank { "Browse supported " + item.name.lowercase() + " services." },
+                    billCategoryIcon(item.code, item.name))
+            }
+            if (categories.isEmpty()) message = "The provider catalogue is not available yet. Confirm Bills Payment credentials in the backend."
         } catch (failure: Exception) {
-            error = failure.message ?: "Bill-payment status is temporarily unavailable."
+            error = failure.message ?: "Monnify bill-payment services are temporarily unavailable."
         } finally {
             loading = false
         }
@@ -85,9 +77,49 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit) {
 
     LaunchedEffect(token) { refresh() }
 
+    fun chooseCategory(category: BillCategoryUi) {
+        selectedCategory = category
+        selectedBiller = null
+        selectedProduct = null
+        billers = emptyList()
+        products = emptyList()
+        customerId = ""
+        validation = null
+        message = null
+        error = null
+        scope.launch {
+            actionLoading = true
+            try {
+                billers = WalletApi.getBillers(token.orEmpty(), category.code)
+                if (billers.isEmpty()) message = "No billers are currently listed for " + category.title + "."
+            } catch (failure: Exception) {
+                error = failure.message ?: "The biller list could not be loaded."
+            } finally { actionLoading = false }
+        }
+    }
+
+    fun chooseBiller(biller: BillPaymentOption) {
+        selectedBiller = biller
+        selectedProduct = null
+        products = emptyList()
+        customerId = ""
+        validation = null
+        message = null
+        error = null
+        scope.launch {
+            actionLoading = true
+            try {
+                products = WalletApi.getBillProducts(token.orEmpty(), biller.code)
+                if (products.isEmpty()) message = "No products are currently listed for " + biller.name + "."
+            } catch (failure: Exception) {
+                error = failure.message ?: "The product list could not be loaded."
+            } finally { actionLoading = false }
+        }
+    }
+
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             IconButton(onClick = onBack) {
@@ -99,79 +131,139 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit) {
             }
         }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF10243B))
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF10243B))) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("MARKPAY BILL PAYMENTS", color = Color(0xFFFFB347), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text("Coming soon", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    readiness?.message
-                        ?: "We are preparing Monnify bill-payment services. Purchases are not open yet.",
-                    color = Color(0xFFB8C7D8), fontSize = 13.sp
-                )
+                Text(if (readiness?.providerActivationConfirmed == true) "Monnify service catalogue" else "Connecting to bill-payment services",
+                    color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(readiness?.message ?: "Loading available services from the MARKPAY server.",
+                    color = Color(0xFFB8C7D8), fontSize = 13.sp)
             }
         }
 
         Text("Choose a service", color = MaterialTheme.colorScheme.onBackground, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        markPayBillCategories.chunked(2).forEach { rowItems ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                rowItems.forEach { category ->
-                    Card(
-                        modifier = Modifier.weight(1f).height(142.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    ) {
-                        Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(category.icon, contentDescription = null, tint = Color(0xFFFFB347), modifier = Modifier.size(27.dp))
-                            Text(category.title, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                            Text(category.description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 15.sp)
+        when {
+            loading -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFFFFB347))
+                Text("Loading provider catalogue…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+            }
+            categories.isEmpty() -> Text("The service catalogue will appear here when provider credentials are configured.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+            else -> categories.chunked(2).forEach { rowItems ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    rowItems.forEach { category ->
+                        val selected = selectedCategory?.code == category.code
+                        Card(
+                            Modifier.weight(1f).height(142.dp).clickable(enabled = !actionLoading) { chooseCategory(category) },
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = if (selected) Color(0xFF1C3C59) else MaterialTheme.colorScheme.surface)
+                        ) {
+                            Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(category.icon, contentDescription = null, tint = Color(0xFFFFB347), modifier = Modifier.size(27.dp))
+                                Text(category.title, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                Text(category.description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 3)
+                            }
                         }
                     }
+                    if (rowItems.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
         }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-        ) {
+        selectedCategory?.let { category ->
+            Text("Choose " + category.title + " provider", color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            if (actionLoading && billers.isEmpty()) Text("Loading billers…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+            billers.forEach { biller ->
+                Card(Modifier.fillMaxWidth().clickable(enabled = !actionLoading) { chooseBiller(biller) },
+                    shape = RoundedCornerShape(13.dp),
+                    colors = CardDefaults.cardColors(containerColor = if (selectedBiller?.code == biller.code) Color(0xFF1C3C59) else MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(biller.name, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                        if (biller.description.isNotBlank()) Text(biller.description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+
+        selectedBiller?.let { biller ->
+            Text("Choose a " + biller.name + " product", color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            if (actionLoading && products.isEmpty()) Text("Loading products…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+            products.forEach { product ->
+                Card(Modifier.fillMaxWidth().clickable(enabled = !actionLoading) {
+                    selectedProduct = product
+                    validation = null
+                    message = null
+                    error = null
+                }, shape = RoundedCornerShape(13.dp),
+                    colors = CardDefaults.cardColors(containerColor = if (selectedProduct?.code == product.code) Color(0xFF1C3C59) else MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(product.name, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                        if (product.description.isNotBlank()) Text(product.description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                        product.amount?.let { Text("₦" + "%,d".format(it), color = Color(0xFFFFB347), fontWeight = FontWeight.Bold) }
+                    }
+                }
+            }
+        }
+
+        selectedProduct?.let { product ->
+            Text("Customer details", color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            OutlinedTextField(value = customerId, onValueChange = {
+                customerId = it.take(80); validation = null; message = null; error = null
+            }, modifier = Modifier.fillMaxWidth(), label = { Text("Meter number, phone or smartcard number") }, singleLine = true)
+            Button(onClick = {
+                scope.launch {
+                    actionLoading = true
+                    error = null
+                    message = null
+                    validation = null
+                    try {
+                        validation = WalletApi.validateBillCustomer(token.orEmpty(), product.code, customerId)
+                        message = validation?.message
+                    } catch (failure: Exception) {
+                        error = failure.message ?: "Customer validation failed. Check the details and try again."
+                    } finally { actionLoading = false }
+                }
+            }, enabled = !actionLoading && customerId.trim().length >= 3, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF8A00))) {
+                Text(if (actionLoading) "Checking customer…" else "Verify customer details", color = Color.White, fontWeight = FontWeight.Bold)
+            }
+            validation?.let { result ->
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF123B35)),
+                    shape = RoundedCornerShape(14.dp)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("Customer verified", color = Color(0xFF8CE0B7), fontWeight = FontWeight.Bold)
+                        if (result.customerName.isNotBlank()) Text(result.customerName, color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("Reference: " + result.customerId, color = Color(0xFFB8C7D8), fontSize = 12.sp)
+                        Text("Validation successful. Purchases are not yet enabled.", color = Color(0xFFB8C7D8), fontSize = 12.sp)
+                    }
+                }
+            }
+            OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
+                Text("Purchase unavailable", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
+        message?.let { Text(it, color = Color(0xFF8CE0B7), fontSize = 13.sp) }
+        error?.let { Text(it, color = Color(0xFFFFB4B4), fontSize = 13.sp) }
+
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("Service availability", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                when {
-                    loading -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFFFFB347))
-                        Text("Checking provider readiness…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                    }
-                    error != null -> Text(error!!, color = Color(0xFFFFB4B4), fontSize = 13.sp)
-                    else -> {
-                        Text("Provider: Monnify", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
-                        Text(
-                            if (readiness?.providerActivationConfirmed == true) "Provider activation confirmed"
-                            else "Waiting for Monnify Bills Payment activation",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp
-                        )
-                        Text(
-                            "Live purchases: Disabled",
-                            color = Color(0xFFFFC078), fontSize = 13.sp, fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
+                Text("Provider: Monnify", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                Text(if (readiness?.providerActivationConfirmed == true) "Bills Payment activation confirmed"
+                    else "Waiting for provider credentials and catalogue access",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                Text(if (readiness?.liveVendingEnabled == true) "Live purchases enabled" else "Purchases are currently disabled",
+                    color = Color(0xFFFFC078), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(2.dp))
-                OutlinedButton(
-                    onClick = { scope.launch { refresh() } },
-                    enabled = !loading && token != null,
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Refresh availability") }
+                OutlinedButton(onClick = { scope.launch { refresh() } }, enabled = !loading && !actionLoading && token != null,
+                    modifier = Modifier.fillMaxWidth()) { Text("Refresh catalogue") }
             }
         }
 
-        Text(
-            "No wallet money is deducted and no biller is contacted from this screen. Live purchases will only be enabled after provider activation, partner approval and end-to-end testing.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp
-        )
+        Text("You can browse available billers and verify customer details. No wallet money is deducted and no bill is purchased from this screen.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
     }
 }
