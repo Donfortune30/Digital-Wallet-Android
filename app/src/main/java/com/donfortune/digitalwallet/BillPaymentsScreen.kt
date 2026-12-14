@@ -37,7 +37,7 @@ private fun billCategoryIcon(code: String, name: String): ImageVector {
 }
 
 @Composable
-fun BillPaymentsScreen(token: String?, onBack: () -> Unit) {
+fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit) {
     var readiness by remember(token) { mutableStateOf<BillPaymentReadiness?>(null) }
     var categories by remember(token) { mutableStateOf<List<BillCategoryUi>>(emptyList()) }
     var billers by remember(token) { mutableStateOf<List<BillPaymentOption>>(emptyList()) }
@@ -134,6 +134,10 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit) {
                 Text(when (page) { 0 -> "Bill payments"; 1 -> selectedCategory?.title ?: "Choose provider"; 2 -> selectedBiller?.name ?: "Choose product"; else -> "Customer details" }, color = MaterialTheme.colorScheme.onBackground, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
                 Text("Step ${page + 1} of 4 · MARKPAY", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             }
+        }
+
+        OutlinedButton(onClick = onHistory, modifier = Modifier.fillMaxWidth()) {
+            Text("View bill-payment history", color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Bold)
         }
 
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
