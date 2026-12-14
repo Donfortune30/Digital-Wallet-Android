@@ -276,7 +276,7 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit
                     Text(selectedCategory?.title.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                     Text(selectedBiller?.name.orEmpty(), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                     Text(product.name, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
-                    Text("Customer: " + (validation?.customerName?.ifBlank { validation?.customerId } ?: customerId),
+                    Text("Customer: " + (validation?.customerName?.takeIf { it.isNotBlank() } ?: validation?.customerId ?: customerId),
                         color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 }
             }
