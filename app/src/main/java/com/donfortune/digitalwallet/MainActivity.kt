@@ -59,6 +59,8 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
@@ -479,9 +481,15 @@ private fun WalletApp() {
         } else {
         Scaffold(
             containerColor = Canvas,
+            topBar = {
+                if (selectedTab == "Home" && selectedService == null && transactionReceipt == null) {
+                    HomeHeader(currentUser ?: "Customer", profilePhoto, unreadNotificationCount,
+                        { selectedTab = "Notifications" }, { selectedTab = "Settings" })
+                }
+            },
             bottomBar = {
-                if (selectedService == null && transactionReceipt == null && selectedTab !in setOf("Notifications", "KYC", "Beneficiaries", "EditProfile", "ChangePassword", "TransactionPIN", "AccountUpgrade", "DeviceSessions", "More", "Settings", "Savings")) NavigationBar(containerColor = CardSurface) {
-                    listOf("Home", "Wallet", "Services", "Profile").forEach { item ->
+                if (selectedService == null && transactionReceipt == null && selectedTab !in setOf("Notifications", "KYC", "Beneficiaries", "EditProfile", "ChangePassword", "TransactionPIN", "AccountUpgrade", "DeviceSessions", "Settings", "Savings", "HelpCenter")) NavigationBar(containerColor = CardSurface) {
+                    listOf("Home", "Wallet", "Services", "Profile", "More").forEach { item ->
                         NavigationBarItem(
                             selected = selectedTab == item,
                             onClick = { selectedTab = item },
@@ -491,7 +499,8 @@ private fun WalletApp() {
                                         "Home" -> Icons.Filled.Home
                                         "Wallet" -> Icons.Filled.AccountBalanceWallet
                                         "Services" -> Icons.Filled.GridView
-                                        else -> Icons.Filled.Person
+                                        "Profile" -> Icons.Filled.Person
+                                        else -> Icons.Filled.MoreVert
                                     },
                                     contentDescription = item
                                 )
@@ -570,14 +579,15 @@ private fun WalletApp() {
                     "HelpCenter" -> HelpCenterScreen(onBack = { selectedTab = "Profile" })
                     "Notifications" -> NotificationsScreen(token = authToken, onBack = { selectedTab = "Home" }, onUnreadCountChanged = { unreadNotificationCount = it })
                     "More" -> MoreScreen(
-                        onBack = { selectedTab = "Profile" },
+                        onBack = { selectedTab = "Home" },
                         onHelp = { selectedTab = "HelpCenter" },
                         onNotifications = { selectedTab = "Notifications" },
                         onBeneficiaries = { if (!isDemoSession) selectedTab = "Beneficiaries" },
-                        onSettings = { selectedTab = "Settings" },
-                        onSavings = { selectedTab = "Savings" }
+                        onSavings = { selectedTab = "Savings" },
+                        onAdminChat = { selectedTab = "AdminChat" }
                     )
-                    "Savings" -> SavingsScreen(onBack = { selectedTab = "More" })
+                    "AdminChat" -> AdminChatComingSoonScreen(onBack = { selectedTab = "More" })
+                    "Savings" -> SavingsScreen(onBack = { selectedTab = "Home" })
                     "Settings" -> AppSettingsScreen(
                         isLightTheme = isLightTheme,
                         onThemeChanged = { isLightTheme = it },
@@ -643,7 +653,8 @@ private fun WalletApp() {
                         },
                         onServiceSelected = { selectedService = it },
                         onViewAllTransactions = { selectedTab = "Wallet" },
-                        onNotificationsClick = { selectedTab = "Notifications" }
+                        onNotificationsClick = { selectedTab = "Notifications" },
+                        onOpenSavings = { selectedTab = "Savings" }
                     )
                     "Wallet" -> ActivityScreen(
                         padding = padding,
@@ -1026,36 +1037,44 @@ private fun TransactionReceiptScreen(
     val context = LocalContext.current
     val isSuccess = receipt.status == "Successful"
     Column(
-        modifier = Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+        modifier = Modifier.fillMaxSize().background(Color(0xFFF5F6F8)).verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("‹  Back", color = Teal) }
-            Text("TRANSACTION RECEIPT", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            TextButton(onClick = onBack) { Text("‹  Back", color = Color(0xFF252B33)) }
+            Text("Transaction Details", color = Color(0xFF252B33), fontSize = 17.sp, fontWeight = FontWeight.Bold)
         }
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = CardSurface)) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White)) {
             Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (isSuccess) "✓" else "!", color = if (isSuccess) Success else Color(0xFFFFB347), fontSize = 32.sp)
-                Text(if (isSuccess) "TRANSACTION SUCCESSFUL" else "TRANSACTION STATUS", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text("₦${formatMoney(receipt.amount)}", color = Ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                Text(receipt.transactionType, color = Muted, fontSize = 13.sp)
+                Text("₦${formatMoney(receipt.amount)}", color = Color(0xFF252B33), fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Surface(color = Color(0xFFE6F8F3), shape = RoundedCornerShape(7.dp)) {
+                    Text(if (isSuccess) "Successful" else receipt.status, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        color = Color(0xFF18B995), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Order Amount", color = Color(0xFF8A9098), fontSize = 13.sp)
+                    Text("₦${formatMoney(receipt.amount)}", color = Color(0xFF252B33), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                }
             }
         }
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
-            shape = RoundedCornerShape(14.dp)) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                ReceiptTableRow("STATUS", receipt.status, if (isSuccess) Success else Color(0xFFFFB347))
-                ReceiptTableRow("TRANSACTION TYPE", receipt.transactionType)
-                ReceiptTableRow("PAYMENT METHOD", receipt.method)
-                ReceiptTableRow("DATE & TIME", receipt.dateTime)
-                ReceiptTableRow("REFERENCE", receipt.reference)
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White),
+            shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                ReceiptTableRow("Date/Time", receipt.dateTime, Color(0xFF4D535B))
+                ReceiptTableRow("Transaction Type", receipt.transactionType, Color(0xFF4D535B))
+                ReceiptTableRow("Paid with", receipt.method, Color(0xFF4D535B))
+                ReceiptTableRow("Status", receipt.status, if (isSuccess) Color(0xFF18B995) else Color(0xFFCA8A28))
+                ReceiptTableRow("Transaction No.", receipt.reference, Color(0xFF4D535B))
             }
         }
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface)) {
-            Text(receipt.note, modifier = Modifier.padding(16.dp), color = Muted, fontSize = 13.sp)
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("More support", color = Color(0xFF252B33), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(receipt.note, color = Color(0xFF777E87), fontSize = 12.sp)
+            }
         }
         Button(
             onClick = {
@@ -1069,9 +1088,9 @@ private fun TransactionReceiptScreen(
                 context.startActivity(Intent.createChooser(intent, "Share MarkPay receipt"))
             },
             modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = Teal)
-        ) { Text("Share receipt", color = Color.White) }
-        Text("Keep this receipt for your records.", color = Muted, fontSize = 13.sp)
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF20C69A))
+        ) { Text("Send Receipt", color = Color.White) }
+        Text("Keep this receipt for your records.", color = Color(0xFF858B93), fontSize = 12.sp)
     }
 }
 
@@ -1079,14 +1098,14 @@ private fun createReceiptImage(context: android.content.Context, receipt: Transa
     val width = 1080; val height = 1900
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = NativeCanvas(bitmap)
-    val navy = android.graphics.Color.rgb(7, 20, 38)
-    val card = android.graphics.Color.rgb(16, 36, 59)
-    val orange = android.graphics.Color.rgb(255, 138, 0)
-    val white = android.graphics.Color.rgb(244, 246, 250)
-    val muted = android.graphics.Color.rgb(184, 199, 216)
-    val green = android.graphics.Color.rgb(53, 197, 138)
-    val amber = android.graphics.Color.rgb(255, 179, 71)
-    canvas.drawColor(navy)
+    val navy = android.graphics.Color.rgb(255, 255, 255)
+    val card = android.graphics.Color.rgb(255, 255, 255)
+    val orange = android.graphics.Color.rgb(32, 198, 154)
+    val white = android.graphics.Color.rgb(37, 43, 51)
+    val muted = android.graphics.Color.rgb(130, 137, 146)
+    val green = android.graphics.Color.rgb(24, 185, 149)
+    val amber = android.graphics.Color.rgb(202, 138, 40)
+    canvas.drawColor(android.graphics.Color.rgb(245, 246, 248))
     val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = card }
     canvas.drawRoundRect(RectF(48f, 48f, 1032f, 1432f), 42f, 42f, backgroundPaint)
     backgroundPaint.color = orange
@@ -1108,12 +1127,12 @@ private fun createReceiptImage(context: android.content.Context, receipt: Transa
         return y
     }
     drawText("MARKPAY", 100f, 165f, 58f, navy, true)
-    drawText("OFFICIAL TRANSACTION RECEIPT", 100f, 390f, 28f, muted, true)
+    drawText("Transaction Details", 100f, 390f, 28f, white, true)
     drawText(receipt.transactionType.uppercase(Locale.ROOT), 100f, 455f, 40f, white, true)
     drawText("₦${formatMoney(receipt.amount)}", 100f, 565f, 76f, white, true)
     val statusColor = if (receipt.status.equals("Successful", true)) green else amber
     drawText("STATUS  ·  ${receipt.status.uppercase(Locale.ROOT)}", 100f, 635f, 26f, statusColor, true)
-    val divider = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(48, 68, 93); strokeWidth = 2f }
+    val divider = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(225, 228, 232); strokeWidth = 2f }
     canvas.drawLine(100f, 700f, 980f, 700f, divider)
     val rows = listOf(
         "STATUS" to receipt.status,
@@ -1142,9 +1161,9 @@ private fun createReceiptImage(context: android.content.Context, receipt: Transa
     }
     canvas.drawLine(100f, y - 8f, 980f, y - 8f, divider)
     y += 35f
-    drawText("IMPORTANT NOTE", 100f, y, 21f, muted, true)
+    drawText("MORE SUPPORT", 100f, y, 21f, muted, true)
     val noteEnd = drawWrapped(receipt.note, 100f, y + 48f, 880f, 24f, white)
-    drawText("Thank you for using MarkPay", 100f, noteEnd + 90f, 25f, orange, true)
+    drawText("Thank you for using MARKPAY", 100f, noteEnd + 90f, 25f, orange, true)
     drawText("Keep this receipt for your records.", 100f, noteEnd + 130f, 19f, muted)
     val directory = File(context.cacheDir, "receipts").apply { mkdirs() }
     val file = File(directory, "markpay-receipt-${System.currentTimeMillis()}.png")
@@ -1161,6 +1180,7 @@ private fun NotificationsScreen(
 ) {
     var notifications by remember { mutableStateOf<List<CustomerNotification>>(emptyList()) }
     var unreadCount by remember { mutableStateOf(0) }
+    var expandedNotificationIds by remember { mutableStateOf(setOf<String>()) }
     var loading by remember { mutableStateOf(true) }
     var updating by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -1229,7 +1249,18 @@ private fun NotificationsScreen(
                 }
             }
         } else notifications.forEach { item ->
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
+            Card(onClick = {
+                expandedNotificationIds = if (item.id in expandedNotificationIds) expandedNotificationIds - item.id else expandedNotificationIds + item.id
+                if (item.readAt == null && token != null) {
+                    scope.launch {
+                        runCatching { WalletApi.markNotificationRead(token, item.id) }.onSuccess {
+                            notifications = notifications.map { n -> if (n.id == item.id) n.copy(readAt = "read") else n }
+                            unreadCount = (unreadCount - 1).coerceAtLeast(0)
+                            onUnreadCountChanged(unreadCount)
+                        }
+                    }
+                }
+            }, modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
                 containerColor = if (item.readAt == null) Color(0xFF18334D) else ElevatedSurface
             ), shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -1241,10 +1272,28 @@ private fun NotificationsScreen(
                             Text("NEW", color = Color(0xFFFFB45E), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    Text(item.message, color = Muted, fontSize = 13.sp)
+                    Text(item.message, color = Muted, fontSize = 13.sp,
+                        maxLines = if (item.id in expandedNotificationIds) Int.MAX_VALUE else 1)
+                    Text(if (item.id in expandedNotificationIds) "Tap to collapse" else "Tap to expand",
+                        color = Teal, fontSize = 11.sp)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(item.createdAt.replace('T', ' ').take(16), color = Muted, fontSize = 13.sp)
+                        if (token != null) {
+                            TextButton(enabled = !updating, onClick = {
+                                scope.launch {
+                                    updating = true
+                                    try {
+                                        WalletApi.deleteNotification(token, item.id)
+                                        notifications = notifications.filterNot { it.id == item.id }
+                                        if (item.readAt == null) unreadCount = (unreadCount - 1).coerceAtLeast(0)
+                                        onUnreadCountChanged(unreadCount)
+                                    } catch (failure: Exception) {
+                                        error = failure.message ?: "Notification could not be deleted."
+                                    } finally { updating = false }
+                                }
+                            }) { Text("Delete", color = Color(0xFFFF8A80), fontSize = 12.sp) }
+                        }
                         if (item.readAt == null && token != null) {
                             TextButton(enabled = !updating, onClick = {
                                 scope.launch {
@@ -1413,6 +1462,50 @@ private fun AuthScreen(
     }
 }
 
+// Home-level actions stay in the app bar; customer support lives under More.
+@Composable
+private fun HomeHeader(
+    customerName: String,
+    profilePhoto: ImageBitmap?,
+    unreadNotificationCount: Int,
+    onNotificationsClick: () -> Unit,
+    onSettingsClick: () -> Unit
+) {
+    Row(Modifier.fillMaxWidth().background(Canvas).padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Surface(Modifier.size(42.dp), shape = RoundedCornerShape(21.dp), color = KoboGreenContainer) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (profilePhoto != null) Image(bitmap = profilePhoto, contentDescription = "Profile photo",
+                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    else Text(customerName.trim().take(1).uppercase(), color = Color(0xFFFFC94A), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("MARKPAY", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("Welcome, " + customerName.substringBefore(' '), color = Muted, fontSize = 13.sp)
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onNotificationsClick) {
+                Box {
+                    Icon(Icons.Filled.Notifications, contentDescription = "Notifications", tint = Ink, modifier = Modifier.size(24.dp))
+                    if (unreadNotificationCount > 0) {
+                        Surface(Modifier.align(Alignment.TopEnd), shape = RoundedCornerShape(10.dp), color = Color(0xFFE84B4B)) {
+                            Text(if (unreadNotificationCount > 99) "99+" else unreadNotificationCount.toString(),
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp), color = Color.White,
+                                fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+            IconButton(onClick = onSettingsClick) {
+                Icon(Icons.Filled.Settings, contentDescription = "App settings", tint = Ink, modifier = Modifier.size(23.dp))
+            }
+        }
+    }
+}
+
 @Composable
 private fun HomeScreen(
     padding: PaddingValues,
@@ -1432,7 +1525,8 @@ private fun HomeScreen(
     onRefreshBalance: () -> Unit,
     onServiceSelected: (WalletService) -> Unit,
     onViewAllTransactions: () -> Unit,
-    onNotificationsClick: () -> Unit
+    onNotificationsClick: () -> Unit,
+    onOpenSavings: () -> Unit
 ) {
     var balanceVisible by remember { mutableStateOf(true) }
     val recent = transactions.take(2)
@@ -1441,43 +1535,12 @@ private fun HomeScreen(
             .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(Modifier.size(42.dp), shape = RoundedCornerShape(21.dp), color = KoboGreenContainer) {
-                    androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
-                        if (profilePhoto != null) {
-                            Image(bitmap = profilePhoto, contentDescription = "Profile photo",
-                                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                        } else {
-                            Text(customerName.trim().take(1).uppercase(), color = Color(0xFFFFC94A),
-                                fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text("MARKPAY", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Text("Welcome, ${customerName.substringBefore(' ')}", color = Muted, fontSize = 13.sp)
-                }
-            }
-            IconButton(onClick = onNotificationsClick) {
-                Box {
-                    Icon(Icons.Filled.Notifications, contentDescription = if (unreadNotificationCount > 0) "Notifications, $unreadNotificationCount unread" else "Notifications",
-                        tint = Ink, modifier = Modifier.size(25.dp))
-                    if (unreadNotificationCount > 0) {
-                        Surface(Modifier.align(Alignment.TopEnd).size(9.dp), shape = RoundedCornerShape(5.dp),
-                            color = Color(0xFFFF8A00)) {}
-                    }
-                }
-            }
-        }
         Card(
             Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF062543))
         ) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(if (isDemoSession) "AVAILABLE BALANCE · DEMO" else "AVAILABLE BALANCE", color = Muted, fontSize = 13.sp)
                     IconButton(onClick = { balanceVisible = !balanceVisible }) {
@@ -1520,6 +1583,29 @@ private fun HomeScreen(
                     }
                 }
             }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Savings plans", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = onOpenSavings) { Text("Explore", color = Color(0xFFFFC94A), fontSize = 12.sp) }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Card(onClick = onOpenSavings, modifier = Modifier.weight(1f), shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = ElevatedSurface)) {
+                    Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Icon(Icons.Filled.AccountBalance, contentDescription = null, tint = Color(0xFFFFC94A), modifier = Modifier.size(22.dp))
+                        Text("Quick Savings", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text("Flexible goals · Coming soon", color = Teal, fontSize = 11.sp)
+                    }
+                }
+                Card(onClick = onOpenSavings, modifier = Modifier.weight(1f), shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = ElevatedSurface)) {
+                    Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = Color(0xFFFFC94A), modifier = Modifier.size(22.dp))
+                        Text("Target Lock", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text("Save to a target · Coming soon", color = Teal, fontSize = 11.sp)
+                    }
+                }
+            }
+            Text("Savings deposits are not open yet. Approved partner and plan terms will be shown before launch.", color = Muted, fontSize = 11.sp)
         }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Services", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -2264,22 +2350,34 @@ private fun ProfileNavigationRow(title: String, subtitle: String, onClick: () ->
 @Composable
 private fun MoreScreen(
     onBack: () -> Unit, onHelp: () -> Unit, onNotifications: () -> Unit,
-    onBeneficiaries: () -> Unit, onSettings: () -> Unit, onSavings: () -> Unit
+    onBeneficiaries: () -> Unit, onSavings: () -> Unit, onAdminChat: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState())
         .padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        TextButton(onClick = onBack) { Text("‹  Back to profile", color = Teal) }
+        TextButton(onClick = onBack) { Text("‹  Back to Home", color = Teal) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MpInitialsLogo(40.dp)
             Text("More", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         }
-        ProfileNavigationRow("Help Center", "Answers and customer support", onHelp)
-        ProfileNavigationRow("Notifications", "View account and transaction alerts", onNotifications)
+        ProfileNavigationRow("What's new", "Explore MARKPAY features and updates", onSavings)
+        ProfileNavigationRow("FAQs & Support", "Help articles, app contact, configured email and phone", onHelp)
+        ProfileNavigationRow("24/7 Admin chat", "Secure customer chat · Coming soon", onAdminChat)
+        ProfileNavigationRow("Notifications", "View and manage account alerts", onNotifications)
         ProfileNavigationRow("Saved beneficiaries", "Manage saved bank accounts", onBeneficiaries)
-        ProfileNavigationRow("Savings", "Quick Savings and Target Lock Savings", onSavings)
-        ProfileNavigationRow("Settings", "Theme and app preferences", onSettings)
+        ProfileNavigationRow("Savings plans", "Quick Savings and Target Lock Savings", onSavings)
         Text("MARKPAY · Secure digital wallet", color = Muted, fontSize = 13.sp,
             modifier = Modifier.padding(top = 10.dp))
+    }
+}
+
+@Composable
+private fun AdminChatComingSoonScreen(onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(Canvas).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        TextButton(onClick = onBack) { Text("‹  Back to More", color = Teal) }
+        Text("24/7 Admin chat", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        Text("Secure in-app messaging with MARKPAY support is being prepared. Until it is available, use the Help Center's configured support email or phone.",
+            color = Muted, fontSize = 14.sp)
+        Text("Coming soon", color = Teal, fontWeight = FontWeight.Bold)
     }
 }
 
