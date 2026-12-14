@@ -785,7 +785,7 @@ private fun AccountUpgradeScreen(
     val reviewPending = latestKycStatus == "pending"
     Column(Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp)) {
-        TextButton(onClick = onBack) { Text("‹  Back to Home", color = Teal) }
+        TextButton(onClick = onBack) { Text("‹  Back to profile", color = Teal) }
         Text("Wallet account upgrade", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
             shape = RoundedCornerShape(16.dp)) {
@@ -2351,7 +2351,7 @@ private fun MoreScreen(
 ) {
     Column(Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState())
         .padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        TextButton(onClick = onBack) { Text("‹  Back to profile", color = Teal) }
+        TextButton(onClick = onBack) { Text("‹  Back to Home", color = Teal) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MpInitialsLogo(40.dp)
             Text("More", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
