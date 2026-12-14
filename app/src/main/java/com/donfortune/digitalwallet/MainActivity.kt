@@ -264,6 +264,7 @@ private fun WalletApp() {
             selectedTab in setOf("Savings", "QuickSavings", "TargetLockSavings") -> selectedTab = "More"
             selectedTab == "More" -> selectedTab = "Profile"
             selectedTab == "Notifications" -> selectedTab = "Home"
+            selectedTab == "BillPaymentHistory" -> selectedTab = "Services"
             selectedTab == "KYC" -> selectedTab = "AccountUpgrade"
             selectedTab in setOf("HelpCenter", "EditProfile", "ChangePassword", "TransactionPIN", "DeviceSessions", "Beneficiaries", "AccountUpgrade") -> selectedTab = "Profile"
             else -> selectedTab = "Home"
