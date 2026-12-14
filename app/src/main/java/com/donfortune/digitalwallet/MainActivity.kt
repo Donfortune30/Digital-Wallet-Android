@@ -2991,7 +2991,7 @@ private fun BillPaymentHistoryScreen(token: String, onBack: () -> Unit) {
             .padding(horizontal = 18.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        TextButton(onClick = onBack) { Text("‹  Back to bill payments", color = Teal) }
+        TextButton(onClick = onBack) { Text("‹  Back to services", color = Teal) }
         Text("Bill-payment history", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         Text("Your recent bill-payment activity and processing status.", color = Muted, fontSize = 13.sp)
         OutlinedButton(onClick = { scope.launch { refresh() } }, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
