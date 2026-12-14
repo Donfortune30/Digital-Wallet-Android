@@ -28,17 +28,49 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.UUID
 
-private data class BillCategoryUi(val code: String, val title: String, val description: String, val icon: ImageVector)
+private enum class BillServiceKind(val displayName: String, val customerField: String, val customerHint: String) {
+    AIRTIME("Airtime purchase", "Mobile phone number", "Enter the phone number to receive airtime."),
+    DATA("Data purchase", "Mobile phone number", "Enter the phone number that will receive the data bundle."),
+    ELECTRICITY("Electricity payment", "Meter number", "Enter the electricity meter number."),
+    TV("TV subscription", "Smartcard / IUC number", "Enter the decoder smartcard or IUC number."),
+    EDUCATION("Education & e-PIN", "Candidate / registration number", "Enter the candidate or registration details required by the selected examination product.")
+}
 
-private fun billCategoryIcon(code: String, name: String): ImageVector {
-    val key = (code + " " + name).lowercase()
+private data class BillCategoryUi(
+    val code: String,
+    val title: String,
+    val description: String,
+    val icon: ImageVector,
+    val serviceKind: BillServiceKind
+)
+
+private fun classifyBillService(code: String, name: String): BillServiceKind? {
+    val key = (code + " " + name).lowercase().replace(Regex("[^a-z0-9]+"), " ")
     return when {
-        key.contains("airtime") || key.contains("voice") -> Icons.Filled.PhoneAndroid
-        key.contains("data") || key.contains("internet") -> Icons.Filled.Wifi
-        key.contains("electric") || key.contains("power") -> Icons.Filled.Bolt
-        key.contains("education") || key.contains("epin") || key.contains("e-pin") -> Icons.Filled.School
-        else -> Icons.Filled.Tv
+        listOf("airtime", "voice top up", "voice recharge", "mobile recharge").any(key::contains) -> BillServiceKind.AIRTIME
+        listOf("data", "internet bundle", "broadband").any(key::contains) -> BillServiceKind.DATA
+        listOf("electricity", "electric power", "power utility", "meter token").any(key::contains) -> BillServiceKind.ELECTRICITY
+        listOf("television", "tv", "cable", "dstv", "gotv", "startimes").any(key::contains) -> BillServiceKind.TV
+        listOf("education", "e pin", "epin", "exam", "waec", "neco", "jamb").any(key::contains) -> BillServiceKind.EDUCATION
+        else -> null
     }
+}
+
+private fun billCategoryIcon(kind: BillServiceKind): ImageVector = when (kind) {
+    BillServiceKind.AIRTIME -> Icons.Filled.PhoneAndroid
+    BillServiceKind.DATA -> Icons.Filled.Wifi
+    BillServiceKind.ELECTRICITY -> Icons.Filled.Bolt
+    BillServiceKind.TV -> Icons.Filled.Tv
+    BillServiceKind.EDUCATION -> Icons.Filled.School
+}
+
+private fun categoryProductTitle(category: BillCategoryUi?): String = when (category?.serviceKind) {
+    BillServiceKind.AIRTIME -> "airtime"
+    BillServiceKind.DATA -> "data bundle"
+    BillServiceKind.ELECTRICITY -> "electricity"
+    BillServiceKind.TV -> "TV subscription"
+    BillServiceKind.EDUCATION -> "education / e-PIN"
+    null -> "bill payment"
 }
 
 @Composable
@@ -73,12 +105,23 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit
         message = null
         try {
             readiness = WalletApi.getBillPaymentReadiness(token)
-            categories = WalletApi.getBillPaymentCategories(token).map { item ->
-                BillCategoryUi(item.code, item.name,
-                    item.description.ifBlank { "Browse supported " + item.name.lowercase() + " services." },
-                    billCategoryIcon(item.code, item.name))
+            categories = WalletApi.getBillPaymentCategories(token).mapNotNull { item ->
+                val kind = classifyBillService(item.code, item.name) ?: return@mapNotNull null
+                BillCategoryUi(
+                    item.code,
+                    kind.displayName,
+                    when (kind) {
+                        BillServiceKind.AIRTIME -> "Buy airtime credit for a mobile phone number."
+                        BillServiceKind.DATA -> "Choose a data bundle for a mobile phone number."
+                        BillServiceKind.ELECTRICITY -> "Pay an electricity bill or buy a meter token."
+                        BillServiceKind.TV -> "Renew a supported TV decoder subscription."
+                        BillServiceKind.EDUCATION -> "Buy supported examination and education PIN products."
+                    },
+                    billCategoryIcon(kind),
+                    kind
+                )
             }
-            if (categories.isEmpty()) message = "The provider catalogue is not available yet. Confirm Bills Payment credentials in the backend."
+            if (categories.isEmpty()) message = "No supported airtime, data, electricity, TV or education categories were returned by the provider."
         } catch (failure: Exception) {
             error = failure.message ?: "Monnify bill-payment services are temporarily unavailable."
         } finally {
@@ -141,7 +184,7 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit
             }
             Column {
                 Text(when (page) { 0 -> "Bill payments"; 1 -> selectedCategory?.title ?: "Choose provider"; 2 -> selectedBiller?.name ?: "Choose product"; 3 -> "Customer details"; else -> "Review transaction" }, color = MaterialTheme.colorScheme.onBackground, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-                Text("Step ${page + 1} of 5 · MARKPAY", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                Text((selectedCategory?.serviceKind?.displayName ?: "Bill payments") + " · Step ${page + 1} of 5 · MARKPAY", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             }
         }
 
@@ -160,7 +203,7 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit
             }
         }
 
-        if (page == 0) Text("Choose a service", color = MaterialTheme.colorScheme.onBackground, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        if (page == 0) Text("Choose exactly what you want to pay for", color = MaterialTheme.colorScheme.onBackground, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         if (page == 0) when {
             loading -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFFFFB347))
@@ -190,7 +233,7 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit
         }
 
         if (page == 1) selectedCategory?.let { category ->
-            Text("Choose " + category.title + " provider", color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("Choose a provider for " + category.title, color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold)\n            Text("Only providers listed in this " + category.title.lowercase() + " category are shown.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             if (actionLoading && billers.isEmpty()) Text("Loading billers…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             billers.forEach { biller ->
                 Card(Modifier.fillMaxWidth().clickable(enabled = !actionLoading) { chooseBiller(biller) },
@@ -205,7 +248,7 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit
         }
 
         if (page == 2) selectedBiller?.let { biller ->
-            Text("Choose a " + biller.name + " product", color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("Choose a " + categoryProductTitle(selectedCategory) + " product", color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold)\n            Text("Products below belong to the selected provider in this service only.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             if (actionLoading && products.isEmpty()) Text("Loading products…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             products.forEach { product ->
                 Card(Modifier.fillMaxWidth().clickable(enabled = !actionLoading) {
@@ -226,10 +269,10 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit
         }
 
         if (page == 3) selectedProduct?.let { product ->
-            Text("Customer details", color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(selectedCategory?.serviceKind?.displayName ?: "Customer details", color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Bold)\n            Text(selectedCategory?.serviceKind?.customerHint.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             OutlinedTextField(value = customerId, onValueChange = {
                 customerId = it.take(80); validation = null; message = null; error = null
-            }, modifier = Modifier.fillMaxWidth(), label = { Text("Meter number, phone or smartcard number") }, singleLine = true)
+            }, modifier = Modifier.fillMaxWidth(), label = { Text(selectedCategory?.serviceKind?.customerField ?: "Customer reference") }, singleLine = true)
             Button(onClick = {
                 scope.launch {
                     actionLoading = true
