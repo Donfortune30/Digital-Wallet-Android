@@ -1832,6 +1832,7 @@ private fun ServiceFormScreen(
     val isAddMoney = service.name == "Add money"
     val needsBank = service.name == "Transfer" || service.name == "Withdraw"
     val isCredit = isAddMoney
+    val isBankActionDisabled = needsBank && !isDemoSession
     val banks = remember(service.name, token) { mutableStateListOf<BankOption>() }
     var selectedBank by remember(service.name, token) { mutableStateOf<BankOption?>(null) }
     var banksLoading by remember(service.name, token) { mutableStateOf(false) }
@@ -1982,7 +1983,7 @@ private fun ServiceFormScreen(
                                 Text("Account name confirmed", color = Success, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                             }
                             Text(accountName!!, color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                            Text("Monnify sandbox lookup · no beneficiary saved", color = Muted, fontSize = 13.sp)
+                            Text("MARKPAY account-name check · test environment", color = Muted, fontSize = 13.sp)
                         }
                     }
                     resolutionError != null -> Text(resolutionError!!, color = Color(0xFFFFB4B4), fontSize = 13.sp)
@@ -1991,7 +1992,7 @@ private fun ServiceFormScreen(
                 }
             }
         }
-        if (needsBank && !isDemoSession && accountName != null && verifiedForAccount == target) {
+        if (needsBank && !isDemoSession && !isBankActionDisabled && accountName != null && verifiedForAccount == target) {
             OutlinedTextField(
                 value = transactionPin,
                 onValueChange = { transactionPin = it.filter(Char::isDigit).take(4); message = "" },
@@ -2022,7 +2023,7 @@ private fun ServiceFormScreen(
             Text(
                 when {
                     needsBank && isDemoSession -> "DEMO ONLY · No bank request or account-name verification is performed in demo mode."
-                    needsBank -> "TEST LOOKUP ONLY · Account-name checks use Monnify sandbox. Transfers and withdrawals are still simulations; no money moves."
+                    needsBank -> "ACCOUNT CHECK ONLY · The account name can be checked in the test environment. Real transfers and withdrawals are disabled until MARKPAY has an approved custody and settlement partner."
                     else -> "DEMO ONLY · No real payment or bank request is sent."
                 },
                 modifier = Modifier.padding(14.dp), color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
@@ -2070,11 +2071,24 @@ private fun ServiceFormScreen(
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-            enabled = !resolvingAccount && !processing &&
+            enabled = !resolvingAccount && !processing && !isBankActionDisabled &&
                 (isDemoSession || !needsBank || (accountName != null && verifiedForAccount == target)),
-            colors = ButtonDefaults.buttonColors(containerColor = Teal)
+            colors = ButtonDefaults.buttonColors(containerColor = Teal, disabledContainerColor = Color(0xFF34485C))
         ) {
-            Text(if (processing) "Please wait…" else if (isAddMoney) "Add demo funds" else "Continue", color = Color.White)
+            Text(
+                if (processing) "Please wait…"
+                else if (isAddMoney) "Add demo funds"
+                else if (isBankActionDisabled) "Not available yet"
+                else "Continue",
+                color = Color.White
+            )
+        }
+        if (isBankActionDisabled) {
+            Text(
+                if (service.name == "Withdraw") "Your account details can be checked, but no withdrawal request will be submitted and no funds will move."
+                else "Transfers are not enabled yet. No transfer request will be submitted and no funds will move.",
+                color = Muted, fontSize = 12.sp
+            )
         }
         OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Cancel", color = Ink) }
     }
