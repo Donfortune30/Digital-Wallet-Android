@@ -47,11 +47,11 @@ private data class BillCategoryUi(
 private fun classifyBillService(code: String, name: String): BillServiceKind? {
     val key = (code + " " + name).lowercase().replace(Regex("[^a-z0-9]+"), " ")
     return when {
-        listOf("airtime", "voice top up", "voice recharge", "mobile recharge").any(key::contains) -> BillServiceKind.AIRTIME
-        listOf("data", "internet bundle", "broadband").any(key::contains) -> BillServiceKind.DATA
-        listOf("electricity", "electric power", "power utility", "meter token").any(key::contains) -> BillServiceKind.ELECTRICITY
-        listOf("television", "tv", "cable", "dstv", "gotv", "startimes").any(key::contains) -> BillServiceKind.TV
-        listOf("education", "e pin", "epin", "exam", "waec", "neco", "jamb").any(key::contains) -> BillServiceKind.EDUCATION
+        listOf("airtime", "voice top up", "voice recharge", "mobile recharge").any { term -> key.contains(term) } -> BillServiceKind.AIRTIME
+        listOf("data", "internet bundle", "broadband").any { term -> key.contains(term) } -> BillServiceKind.DATA
+        listOf("electricity", "electric power", "power utility", "meter token").any { term -> key.contains(term) } -> BillServiceKind.ELECTRICITY
+        listOf("television", "tv", "cable", "dstv", "gotv", "startimes").any { term -> key.contains(term) } -> BillServiceKind.TV
+        listOf("education", "e pin", "epin", "exam", "waec", "neco", "jamb").any { term -> key.contains(term) } -> BillServiceKind.EDUCATION
         else -> null
     }
 }
