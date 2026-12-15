@@ -1770,7 +1770,7 @@ private fun HomeScreen(
                                 Icon(
                                     imageVector = when (service.name) {
                                         "Airtime" -> Icons.Filled.PhoneAndroid
-                                        "Data" -> Icons.Filled.Wifi
+                                        "Data subscription" -> Icons.Filled.Wifi
                                         "E-pin" -> Icons.Filled.ConfirmationNumber
                                         "TV" -> Icons.Filled.Tv
                                         "Electricity" -> Icons.Filled.Bolt
@@ -2139,7 +2139,7 @@ private fun ServiceFormScreen(
                     needsBank && !WalletValidation.isValidAccountNumber(target) -> message = "Account number must contain exactly 10 digits."
                     needsBank && !accountIsVerified -> message = "Wait for the account name to be verified before continuing."
                     needsBank && !isDemoSession && !WalletValidation.isValidTransactionPin(transactionPin) -> message = "Enter your four-digit transaction PIN."
-                    (service.name == "Airtime" || service.name == "Data") && !WalletValidation.isValidPhoneNumber(target) -> message = "Enter a valid 11-digit Nigerian phone number."
+                    (service.name == "Airtime" || service.name == "Data subscription") && !WalletValidation.isValidPhoneNumber(target) -> message = "Enter a valid 11-digit Nigerian phone number."
                     !isCredit && amount > balance -> message = "Insufficient wallet balance."
                     else -> {
                         processing = true
