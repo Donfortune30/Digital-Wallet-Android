@@ -50,6 +50,12 @@ data class BillPaymentHistoryItem(
     val updatedAt: String,
     val completedAt: String?
 )
+data class BillPaymentStatusEvent(
+    val eventType: String,
+    val fromStatus: String?,
+    val toStatus: String,
+    val createdAt: String
+)
 data class BillCustomerValidation(
     val customerName: String,
     val customerId: String,
@@ -368,6 +374,32 @@ object WalletApi {
                     updatedAt = item.optString("updatedAt"),
                     completedAt = item.optString("completedAt").takeUnless { it.isBlank() || it == "null" }
                 ))
+            }
+        }
+    }
+
+    suspend fun getBillPaymentStatusEvents(token: String, transactionId: String): List<BillPaymentStatusEvent> {
+        if (!transactionId.matches(Regex("[0-9a-fA-F-]{36}"))) {
+            throw IllegalArgumentException("Invalid bill-payment transaction reference.")
+        }
+        val response = request(
+            path = "/v1/bill-payments/transactions/$transactionId/events",
+            token = token
+        )
+        val items = response.optJSONArray("events")
+            ?: throw IllegalStateException("The transaction status timeline is unavailable.")
+        return buildList {
+            for (index in 0 until items.length()) {
+                val item = items.optJSONObject(index) ?: continue
+                val eventType = item.optString("eventType").takeIf {
+                    it in setOf("intent_created", "provider_requery", "scheduled_provider_requery", "status_updated")
+                } ?: "status_updated"
+                val fromStatus = item.optString("fromStatus").takeUnless { it.isBlank() || it == "null" }
+                val toStatus = item.optString("toStatus").takeIf {
+                    it in setOf("created", "validated", "submitted", "pending", "succeeded", "failed", "reversed")
+                } ?: "unknown"
+                val createdAt = item.optString("createdAt")
+                if (createdAt.isNotBlank()) add(BillPaymentStatusEvent(eventType, fromStatus, toStatus, createdAt))
             }
         }
     }

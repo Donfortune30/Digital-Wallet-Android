@@ -518,6 +518,7 @@ private fun WalletApp() {
         ) { padding ->
             when {
                 selectedBillPayment != null -> BillPaymentReceiptScreen(
+                    token = authToken!!,
                     item = selectedBillPayment!!,
                     onBack = { selectedBillPayment = null }
                 )
@@ -3111,7 +3112,25 @@ private fun BillPaymentHistoryScreen(token: String, onBack: () -> Unit, onOpenDe
 }
 
 @Composable
-private fun BillPaymentReceiptScreen(item: BillPaymentHistoryItem, onBack: () -> Unit) {
+private fun BillPaymentReceiptScreen(token: String, item: BillPaymentHistoryItem, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var statusEvents by remember(token, item.id) { mutableStateOf<List<BillPaymentStatusEvent>>(emptyList()) }
+    var eventsLoading by remember(token, item.id) { mutableStateOf(true) }
+    var eventsError by remember(token, item.id) { mutableStateOf<String?>(null) }
+
+    suspend fun refreshStatusEvents() {
+        eventsLoading = true
+        eventsError = null
+        try {
+            statusEvents = WalletApi.getBillPaymentStatusEvents(token, item.id)
+        } catch (failure: Exception) {
+            eventsError = failure.message ?: "Transaction status history could not be loaded."
+        } finally {
+            eventsLoading = false
+        }
+    }
+
+    LaunchedEffect(token, item.id) { refreshStatusEvents() }
     val successful = item.status.equals("succeeded", true) || item.status.equals("successful", true)
     val failed = item.status.equals("failed", true) || item.status.equals("reversed", true)
     val statusLabel = item.status.replace('_', ' ').replaceFirstChar { it.uppercase() }
@@ -3148,6 +3167,41 @@ private fun BillPaymentReceiptScreen(item: BillPaymentHistoryItem, onBack: () ->
                 ReceiptTableRow("Last updated", item.updatedAt.replace('T', ' ').take(16), Color(0xFF4D535B))
                 item.completedAt?.let { ReceiptTableRow("Completed", it.replace('T', ' ').take(16), Color(0xFF4D535B)) }
                 ReceiptTableRow("Transaction reference", item.id, Color(0xFF4D535B))
+            }
+        }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White),
+            shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("STATUS TIMELINE", color = Color(0xFF777E87), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                when {
+                    eventsLoading && statusEvents.isEmpty() -> Text("Loading status history…", color = Color(0xFF777E87), fontSize = 12.sp)
+                    eventsError != null && statusEvents.isEmpty() -> {
+                        Text(eventsError!!, color = Color(0xFFB42318), fontSize = 12.sp)
+                        TextButton(onClick = { scope.launch { refreshStatusEvents() } }, enabled = !eventsLoading) {
+                            Text("Retry", color = Color(0xFF126B59))
+                        }
+                    }
+                    statusEvents.isEmpty() -> Text("No status events are available yet.", color = Color(0xFF777E87), fontSize = 12.sp)
+                    else -> statusEvents.forEach { event ->
+                        val label = when (event.eventType) {
+                            "intent_created" -> "Transaction prepared"
+                            "provider_requery" -> "Status checked"
+                            "scheduled_provider_requery" -> "Automatic status check"
+                            else -> "Status updated"
+                        }
+                        ReceiptTableRow(label, event.toStatus.replace('_', ' ').replaceFirstChar { it.uppercase() },
+                            when (event.toStatus) {
+                                "succeeded" -> Color(0xFF16865B)
+                                "failed", "reversed" -> Color(0xFFB42318)
+                                else -> Color(0xFFB7791F)
+                            })
+                        ReceiptTableRow("Date", event.createdAt.replace('T', ' ').take(16), Color(0xFF777E87))
+                    }
+                }
+                if (eventsError != null && statusEvents.isNotEmpty()) {
+                    Text(eventsError!!, color = Color(0xFFB42318), fontSize = 12.sp)
+                }
             }
         }
         Text("This is a transaction record, not proof of a completed bill purchase when the status is pending. The receipt is read-only and does not debit your wallet or submit another purchase.",
