@@ -83,7 +83,9 @@ data class CustomerNotification(
 
 data class ApiTransaction(
     val reference: String,
+    val title: String,
     val amountKobo: Long,
+    val currency: String,
     val status: String,
     val createdAt: String
 )
@@ -424,7 +426,9 @@ object WalletApi {
                 if (reference.isNotBlank() && amountKobo > 0L) {
                     add(ApiTransaction(
                         reference = reference,
+                        title = item.optString("title", "Wallet transaction").ifBlank { "Wallet transaction" },
                         amountKobo = amountKobo,
+                        currency = item.optString("currency", "NGN").ifBlank { "NGN" },
                         status = item.optString("status", "pending"),
                         createdAt = item.optString("createdAt")
                     ))
