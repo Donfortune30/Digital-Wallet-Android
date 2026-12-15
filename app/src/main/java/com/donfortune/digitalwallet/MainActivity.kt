@@ -212,7 +212,7 @@ private fun WalletApp() {
     fun mapServerTransactions(records: List<ApiTransaction>): List<WalletTransaction> =
         records.map { record ->
             WalletTransaction(
-                title = "Paystack deposit",
+                title = record.title,
                 detail = "Ref: ${record.reference} · ${record.createdAt.replace('T', ' ').take(16)}",
                 amount = record.amountKobo / 100.0,
                 isCredit = true,
