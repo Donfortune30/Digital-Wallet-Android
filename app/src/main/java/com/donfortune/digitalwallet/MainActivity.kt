@@ -3198,7 +3198,10 @@ private fun BillPaymentReceiptScreen(token: String, item: BillPaymentHistoryItem
                             })
                         ReceiptTableRow("Date", event.createdAt.replace('T', ' ').take(16), Color(0xFF777E87))
                     }
-                    if (eventsError != null) Text(eventsError!!, color = Color(0xFFB42318), fontSize = 12.sp)
+                }
+                if (eventsError != null && statusEvents.isNotEmpty()) {
+                    Text(eventsError!!, color = Color(0xFFB42318), fontSize = 12.sp)
+                }
                 }
             }
         }
