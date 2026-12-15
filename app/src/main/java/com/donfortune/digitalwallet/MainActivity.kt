@@ -1277,9 +1277,20 @@ private fun NotificationsScreen(
                 Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Icon(Icons.Filled.Notifications, contentDescription = null, tint = Teal, modifier = Modifier.size(34.dp))
-                    Text("You're all caught up", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Verified wallet and account updates will appear here.",
-                        color = Muted, fontSize = 13.sp)
+                    Text(
+                        if (error != null) "Notifications couldn't be loaded" else "You're all caught up",
+                        color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        if (error != null) "Check your connection and try again. Your notifications have not been deleted."
+                        else "Verified wallet and account updates will appear here.",
+                        color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center
+                    )
+                    if (error != null) {
+                        OutlinedButton(onClick = { refresh() }, enabled = !loading && token != null) {
+                            Text(if (loading) "Retrying…" else "Try again", color = Ink)
+                        }
+                    }
                 }
             }
         } else notifications.forEach { item ->
@@ -1287,11 +1298,15 @@ private fun NotificationsScreen(
                 expandedNotificationIds = if (item.id in expandedNotificationIds) expandedNotificationIds - item.id else expandedNotificationIds + item.id
                 if (item.readAt == null && token != null) {
                     scope.launch {
-                        runCatching { WalletApi.markNotificationRead(token, item.id) }.onSuccess {
-                            notifications = notifications.map { n -> if (n.id == item.id) n.copy(readAt = "read") else n }
-                            unreadCount = (unreadCount - 1).coerceAtLeast(0)
-                            onUnreadCountChanged(unreadCount)
-                        }
+                        runCatching { WalletApi.markNotificationRead(token, item.id) }
+                            .onSuccess {
+                                notifications = notifications.map { n -> if (n.id == item.id) n.copy(readAt = "read") else n }
+                                unreadCount = (unreadCount - 1).coerceAtLeast(0)
+                                onUnreadCountChanged(unreadCount)
+                            }
+                            .onFailure { failure ->
+                                error = failure.message ?: "Could not update notification."
+                            }
                     }
                 }
             }, modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
