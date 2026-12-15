@@ -77,7 +77,17 @@ private fun categoryProductTitle(category: BillCategoryUi?): String = when (cate
 }
 
 @Composable
-fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit) {
+fun BillPaymentsScreen(token: String?, initialService: String? = null, onBack: () -> Unit, onHistory: () -> Unit) {
+    val requestedKind = when (initialService?.lowercase()) {
+        "airtime", "airtime purchase" -> BillServiceKind.AIRTIME
+        "data", "data purchase", "data subscription" -> BillServiceKind.DATA
+        else -> null
+    }
+    val servicePageTitle = when (requestedKind) {
+        BillServiceKind.AIRTIME -> "Airtime purchase"
+        BillServiceKind.DATA -> "Data subscription"
+        else -> "Bill payments"
+    }
     var readiness by remember(token) { mutableStateOf<BillPaymentReadiness?>(null) }
     var categories by remember(token) { mutableStateOf<List<BillCategoryUi>>(emptyList()) }
     var billers by remember(token) { mutableStateOf<List<BillPaymentOption>>(emptyList()) }
@@ -109,7 +119,9 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit
         message = null
         try {
             readiness = WalletApi.getBillPaymentReadiness(token)
-            categories = WalletApi.getBillPaymentCategories(token).mapNotNull { item ->
+            categories = WalletApi.getBillPaymentCategories(token)
+                .filter { item -> requestedKind == null || classifyBillService(item.code, item.name) == requestedKind }
+                .mapNotNull { item ->
                 val kind = classifyBillService(item.code, item.name) ?: return@mapNotNull null
                 BillCategoryUi(
                     item.code,
@@ -125,7 +137,7 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit
                     kind
                 )
             }.distinctBy { it.serviceKind }
-            if (categories.isEmpty()) message = "No supported airtime, data, electricity, TV or education categories were returned by the provider."
+            if (categories.isEmpty()) message = if (requestedKind == BillServiceKind.AIRTIME) "No airtime purchase category is currently available." else if (requestedKind == BillServiceKind.DATA) "No data subscription category is currently available." else "No supported airtime, data, electricity, TV or education categories were returned by the provider."
         } catch (failure: Exception) {
             error = failure.message ?: "Monnify bill-payment services are temporarily unavailable."
         } finally {
@@ -187,7 +199,7 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit
                 Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onBackground)
             }
             Column {
-                Text(when (page) { 0 -> "Bill payments"; 1 -> selectedCategory?.title ?: "Choose provider"; 2 -> selectedBiller?.name ?: "Choose product"; 3 -> "Customer details"; else -> "Review transaction" }, color = MaterialTheme.colorScheme.onBackground, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                Text(when (page) { 0 -> servicePageTitle; 1 -> selectedCategory?.title ?: "Choose provider"; 2 -> selectedBiller?.name ?: "Choose product"; 3 -> "Customer details"; else -> "Review transaction" }, color = MaterialTheme.colorScheme.onBackground, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
                 Text((selectedCategory?.serviceKind?.displayName ?: "Bill payments") + " · Step ${page + 1} of 5 · MARKPAY", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             }
         }
