@@ -161,7 +161,7 @@ private data class WalletTransaction(
 
 private val walletServices = listOf(
     WalletService("Airtime", "▣", "VTU purchase", "Phone number"),
-    WalletService("Data", "◉", "Data bundles", "Phone number"),
+    WalletService("Data subscription", "◉", "Mobile data bundles", "Phone number"),
     WalletService("E-pin", "▤", "Digital recharge pins", "Product or recipient"),
     WalletService("TV", "▣", "TV subscription", "Smartcard / IUC number"),
     WalletService("Electricity", "ϟ", "Buy meter token", "Meter number"),
@@ -473,6 +473,32 @@ private fun WalletApp() {
                 },
                 initialMessage = sessionRestoreMessage,
                 isRestoringSession = isRestoringSession,
+                showBiometricLogin = biometricEnabled && sessionStore.load() != null,
+                onBiometricLogin = {
+                    val savedSession = sessionStore.load()
+                    val activity = context as? FragmentActivity
+                    if (savedSession == null) {
+                        sessionRestoreMessage = "Sign in with your password once to enable fingerprint quick login."
+                    } else if (activity == null || !BiometricSecurityStore.canAuthenticate(context)) {
+                        sessionRestoreMessage = "Biometric authentication is not available on this device."
+                    } else {
+                        authenticateForMarkPay(activity) { success ->
+                            if (success) scope.launch {
+                                try {
+                                    val serverBalance = WalletApi.getWalletBalance(savedSession.token)
+                                    refreshServerHistory(savedSession.token)
+                                    authToken = savedSession.token
+                                    currentUser = savedSession.fullName
+                                    isDemoSession = false
+                                    balance = serverBalance
+                                    sessionRestoreMessage = null
+                                } catch (failure: Exception) {
+                                    sessionRestoreMessage = failure.message ?: "Fingerprint sign-in could not restore your session. Use your password."
+                                }
+                            }
+                        }
+                    }
+                },
                 onExploreDemo = {
                     sessionStore.clear()
                     authToken = null
@@ -572,9 +598,10 @@ private fun WalletApp() {
                                 scope.launch { refreshServerHistory(authToken!!) }
                             }
                         )
-                    } else if (service.name in setOf("Airtime", "Data", "TV", "Electricity", "E-pin")) {
+                    } else if (service.name in setOf("Airtime", "Data subscription", "TV", "Electricity", "E-pin")) {
                         BillPaymentsScreen(
                             token = if (isDemoSession) null else authToken,
+                            initialService = service.name,
                             onBack = { selectedService = null },
                             onHistory = { selectedService = null; selectedTab = "BillPaymentHistory" }
                         )
@@ -1422,6 +1449,8 @@ private fun AuthScreen(
     onLogin: suspend (String, String) -> Unit,
     initialMessage: String?,
     isRestoringSession: Boolean,
+    showBiometricLogin: Boolean,
+    onBiometricLogin: () -> Unit,
     onExploreDemo: () -> Unit
 ) {
     var isRegister by remember { mutableStateOf(false) }
@@ -1526,6 +1555,15 @@ private fun AuthScreen(
         ) {
             Text(if (isLoading) "Connecting..." else if (isRegister) "Create account" else "Login", color = Color.White)
         }
+        if (!isRegister && showBiometricLogin) {
+            OutlinedButton(
+                onClick = onBiometricLogin,
+                enabled = !isLoading && !isRestoringSession,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Use fingerprint / biometric quick login", color = Ink)
+            }
+        }
         TextButton(enabled = !isLoading && !isRestoringSession, onClick = {
             isRegister = !isRegister
             message = ""
@@ -1572,11 +1610,13 @@ private fun HomeHeader(
                 Box {
                     Icon(Icons.Filled.Notifications, contentDescription = "Notifications", tint = Ink, modifier = Modifier.size(24.dp))
                     if (unreadNotificationCount > 0) {
-                        Surface(Modifier.align(Alignment.TopEnd), shape = RoundedCornerShape(10.dp), color = Color(0xFFE84B4B)) {
-                            Text(if (unreadNotificationCount > 99) "99+" else unreadNotificationCount.toString(),
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp), color = Color.White,
-                                fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        }
+                        Text(
+                            if (unreadNotificationCount > 99) "99+" else unreadNotificationCount.toString(),
+                            modifier = Modifier.align(Alignment.TopEnd).padding(start = 2.dp, bottom = 2.dp),
+                            color = Color(0xFFE84B4B),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
                     }
                 }
             }
@@ -1730,7 +1770,7 @@ private fun HomeScreen(
                                 Icon(
                                     imageVector = when (service.name) {
                                         "Airtime" -> Icons.Filled.PhoneAndroid
-                                        "Data" -> Icons.Filled.Wifi
+                                        "Data subscription" -> Icons.Filled.Wifi
                                         "E-pin" -> Icons.Filled.ConfirmationNumber
                                         "TV" -> Icons.Filled.Tv
                                         "Electricity" -> Icons.Filled.Bolt
@@ -2099,7 +2139,7 @@ private fun ServiceFormScreen(
                     needsBank && !WalletValidation.isValidAccountNumber(target) -> message = "Account number must contain exactly 10 digits."
                     needsBank && !accountIsVerified -> message = "Wait for the account name to be verified before continuing."
                     needsBank && !isDemoSession && !WalletValidation.isValidTransactionPin(transactionPin) -> message = "Enter your four-digit transaction PIN."
-                    (service.name == "Airtime" || service.name == "Data") && !WalletValidation.isValidPhoneNumber(target) -> message = "Enter a valid 11-digit Nigerian phone number."
+                    (service.name == "Airtime" || service.name == "Data subscription") && !WalletValidation.isValidPhoneNumber(target) -> message = "Enter a valid 11-digit Nigerian phone number."
                     !isCredit && amount > balance -> message = "Insufficient wallet balance."
                     else -> {
                         processing = true
