@@ -473,7 +473,7 @@ private fun WalletApp() {
                 },
                 initialMessage = sessionRestoreMessage,
                 isRestoringSession = isRestoringSession,
-                showBiometricLogin = biometricEnabled && sessionStore.load() != null,
+                showBiometricLogin = sessionStore.load() != null && BiometricSecurityStore.canAuthenticate(context),
                 onBiometricLogin = {
                     val savedSession = sessionStore.load()
                     val activity = context as? FragmentActivity
@@ -1561,7 +1561,7 @@ private fun AuthScreen(
                 enabled = !isLoading && !isRestoringSession,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Use fingerprint / biometric quick login", color = Ink)
+                Text("Login with fingerprint", color = Ink)
             }
         }
         TextButton(enabled = !isLoading && !isRestoringSession, onClick = {
