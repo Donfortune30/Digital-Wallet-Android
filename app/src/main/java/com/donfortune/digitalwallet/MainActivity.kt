@@ -598,9 +598,10 @@ private fun WalletApp() {
                                 scope.launch { refreshServerHistory(authToken!!) }
                             }
                         )
-                    } else if (service.name in setOf("Airtime", "Data", "TV", "Electricity", "E-pin")) {
+                    } else if (service.name in setOf("Airtime", "Data subscription", "TV", "Electricity", "E-pin")) {
                         BillPaymentsScreen(
                             token = if (isDemoSession) null else authToken,
+                            initialService = service.name,
                             onBack = { selectedService = null },
                             onHistory = { selectedService = null; selectedTab = "BillPaymentHistory" }
                         )
