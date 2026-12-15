@@ -88,6 +88,12 @@ data class ApiTransaction(
     val createdAt: String
 )
 
+data class ApiTransactionPage(
+    val transactions: List<ApiTransaction>,
+    val hasMore: Boolean,
+    val offset: Int
+)
+
 object WalletApi {
     private const val BASE_URL = "https://digital-wallet-api-0qch.onrender.com"
 
@@ -404,11 +410,13 @@ object WalletApi {
         }
     }
 
-    suspend fun getTransactions(token: String): List<ApiTransaction> {
-        val response = request(path = "/v1/transactions?limit=50", token = token)
+    suspend fun getTransactions(token: String, limit: Int = 50, offset: Int = 0): ApiTransactionPage {
+        val safeLimit = limit.coerceIn(1, 100)
+        val safeOffset = offset.coerceIn(0, 10_000)
+        val response = request(path = "/v1/transactions?limit=$safeLimit&offset=$safeOffset", token = token)
         val items = response.optJSONArray("transactions")
             ?: throw IllegalStateException("The server returned an invalid transaction history.")
-        return buildList {
+        val records = buildList {
             for (index in 0 until items.length()) {
                 val item = items.optJSONObject(index) ?: continue
                 val reference = item.optString("reference")
@@ -423,6 +431,9 @@ object WalletApi {
                 }
             }
         }
+        val pagination = response.optJSONObject("pagination")
+        val hasMore = pagination?.optBoolean("hasMore", records.size == safeLimit) ?: (records.size == safeLimit)
+        return ApiTransactionPage(records, hasMore, safeOffset + records.size)
     }
 
     suspend fun getBanks(token: String): List<BankOption> {
