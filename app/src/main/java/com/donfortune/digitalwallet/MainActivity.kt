@@ -2222,7 +2222,6 @@ private fun ActivityScreen(
             }
         }
         if (isLoading) Text("Checking your wallet history…", color = Teal, fontSize = 13.sp)
-        else if (error != null && transactions.isEmpty()) Text(error, color = Color(0xFFFFB4B4), fontSize = 13.sp)
         else if (refreshMessage != null) Text("$refreshMessage${updatedAt?.let { " Last checked at $it." } ?: ""}", color = Success, fontSize = 13.sp)
         else if (updatedAt != null) Text("Last checked at $updatedAt", color = Muted, fontSize = 13.sp)
         if (visible.isEmpty()) {
@@ -2268,7 +2267,7 @@ private fun ActivityScreen(
         if (!isDemoSession && hasMore) {
             OutlinedButton(onClick = onLoadMore, enabled = !isLoading && !isLoadingMore,
                 modifier = Modifier.fillMaxWidth()) {
-                Text(if (isLoadingMore) "Loading more transactions…" else "Load more transactions", color = Ink)
+                Text(if (isLoadingMore) "Loading more transactions…" else if (error != null) "Retry loading more" else "Load more transactions", color = Ink)
             }
         } else if (!isDemoSession && transactions.isNotEmpty()) {
             Text("You've reached the end of the available transaction history.", color = Muted, fontSize = 12.sp)
@@ -2276,7 +2275,6 @@ private fun ActivityScreen(
         if (error != null && !isLoading) {
             Text(error, color = Color(0xFFFFB4B4), fontSize = 12.sp)
             if (transactions.isEmpty()) TextButton(onClick = onRefresh) { Text("Try again", color = Teal) }
-            else if (hasMore) TextButton(onClick = onLoadMore, enabled = !isLoadingMore) { Text("Retry loading more", color = Teal) }
         }
     }
 }
