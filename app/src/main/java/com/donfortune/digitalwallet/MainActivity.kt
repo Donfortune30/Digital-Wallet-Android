@@ -201,40 +201,68 @@ private fun WalletApp() {
     val transactions = remember { mutableStateListOf<WalletTransaction>() }
     val serverTransactions = remember { mutableStateListOf<WalletTransaction>() }
     var historyLoading by remember { mutableStateOf(false) }
+    var historyLoadingMore by remember { mutableStateOf(false) }
+    var historyHasMore by remember { mutableStateOf(false) }
+    var historyOffset by remember { mutableStateOf(0) }
     var historyError by remember { mutableStateOf<String?>(null) }
     var historyUpdatedAt by remember { mutableStateOf<String?>(null) }
     var historyRefreshMessage by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
+    fun mapServerTransactions(records: List<ApiTransaction>): List<WalletTransaction> =
+        records.map { record ->
+            WalletTransaction(
+                title = "Paystack deposit",
+                detail = "Ref: ${record.reference} · ${record.createdAt.replace('T', ' ').take(16)}",
+                amount = record.amountKobo / 100.0,
+                isCredit = true,
+                status = when (record.status) {
+                    "successful" -> "Successful · Paystack test"
+                    "pending" -> "Pending · Paystack test"
+                    "failed" -> "Failed · Paystack test"
+                    else -> "${record.status.replaceFirstChar { it.uppercase() }} · Paystack test"
+                },
+                reference = record.reference,
+                dateTime = record.createdAt.replace('T', ' ').take(16)
+            )
+        }
+
     suspend fun refreshServerHistory(token: String) {
         historyLoading = true
         historyError = null
+        historyRefreshMessage = null
         try {
-            val records = WalletApi.getTransactions(token)
+            val page = WalletApi.getTransactions(token, limit = 50, offset = 0)
             serverTransactions.clear()
-            serverTransactions.addAll(records.map { record ->
-                WalletTransaction(
-                    title = "Paystack deposit",
-                    detail = "Ref: ${record.reference} · ${record.createdAt.replace('T', ' ').take(16)}",
-                    amount = record.amountKobo / 100.0,
-                    isCredit = true,
-                    status = when (record.status) {
-                        "successful" -> "Successful · Paystack test"
-                        "pending" -> "Pending · Paystack test"
-                        "failed" -> "Failed · Paystack test"
-                        else -> "${record.status.replaceFirstChar { it.uppercase() }} · Paystack test"
-                    },
-                    reference = record.reference,
-                    dateTime = record.createdAt.replace('T', ' ').take(16)
-                )
-            })
+            serverTransactions.addAll(mapServerTransactions(page.transactions))
+            historyOffset = page.offset
+            historyHasMore = page.hasMore
             historyUpdatedAt = java.text.SimpleDateFormat("hh:mm a", Locale.getDefault()).format(java.util.Date())
-            historyRefreshMessage = "Updated · ${records.size} transaction${if (records.size == 1) "" else "s"} found."
+            historyRefreshMessage = "Updated · ${serverTransactions.size} transaction${if (serverTransactions.size == 1) "" else "s"} loaded."
         } catch (error: Exception) {
             historyError = error.message ?: "Could not load transaction history."
             historyRefreshMessage = null
         } finally {
             historyLoading = false
+        }
+    }
+
+    suspend fun loadMoreServerHistory(token: String) {
+        if (historyLoading || historyLoadingMore || !historyHasMore) return
+        historyLoadingMore = true
+        historyError = null
+        try {
+            val page = WalletApi.getTransactions(token, limit = 50, offset = historyOffset)
+            val knownReferences = serverTransactions.mapNotNullTo(mutableSetOf()) { it.reference }
+            val additions = mapServerTransactions(page.transactions).filter { it.reference !in knownReferences }
+            serverTransactions.addAll(additions)
+            historyOffset = page.offset
+            historyHasMore = page.hasMore
+            historyRefreshMessage = "Loaded ${serverTransactions.size} wallet transactions."
+        } catch (error: Exception) {
+            historyError = error.message ?: "Could not load more transactions."
+        } finally {
+            historyLoadingMore = false
         }
     }
     var currentUser by remember { mutableStateOf<String?>(null) }
@@ -696,10 +724,13 @@ private fun WalletApp() {
                         transactions = serverTransactions + transactions,
                         isDemoSession = isDemoSession,
                         isLoading = historyLoading,
+                        isLoadingMore = historyLoadingMore,
+                        hasMore = historyHasMore,
                         error = historyError,
                         updatedAt = historyUpdatedAt,
                         refreshMessage = historyRefreshMessage,
                         onRefresh = { authToken?.let { token -> scope.launch { refreshServerHistory(token) } } },
+                        onLoadMore = { authToken?.let { token -> scope.launch { loadMoreServerHistory(token) } } },
                         onReceiptClick = { transaction ->
                             transaction.reference?.let { reference ->
                                 val isDemo = transaction.status.startsWith("Demo")
@@ -2124,8 +2155,8 @@ private fun ServiceFormScreen(
 @Composable
 private fun ActivityScreen(
     padding: PaddingValues, transactions: List<WalletTransaction>, isDemoSession: Boolean,
-    isLoading: Boolean, error: String?, updatedAt: String?, refreshMessage: String?,
-    onRefresh: () -> Unit, onReceiptClick: (WalletTransaction) -> Unit
+    isLoading: Boolean, isLoadingMore: Boolean, hasMore: Boolean, error: String?, updatedAt: String?, refreshMessage: String?,
+    onRefresh: () -> Unit, onLoadMore: () -> Unit, onReceiptClick: (WalletTransaction) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("All") }
@@ -2191,7 +2222,6 @@ private fun ActivityScreen(
             }
         }
         if (isLoading) Text("Checking your wallet history…", color = Teal, fontSize = 13.sp)
-        else if (error != null) Text(error, color = Color(0xFFFFB4B4), fontSize = 13.sp)
         else if (refreshMessage != null) Text("$refreshMessage${updatedAt?.let { " Last checked at $it." } ?: ""}", color = Success, fontSize = 13.sp)
         else if (updatedAt != null) Text("Last checked at $updatedAt", color = Muted, fontSize = 13.sp)
         if (visible.isEmpty()) {
@@ -2233,6 +2263,18 @@ private fun ActivityScreen(
                     Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF263B52)))
                 }
             }
+        }
+        if (!isDemoSession && hasMore) {
+            OutlinedButton(onClick = onLoadMore, enabled = !isLoading && !isLoadingMore,
+                modifier = Modifier.fillMaxWidth()) {
+                Text(if (isLoadingMore) "Loading more transactions…" else if (error != null) "Retry loading more" else "Load more transactions", color = Ink)
+            }
+        } else if (!isDemoSession && transactions.isNotEmpty()) {
+            Text("You've reached the end of the available transaction history.", color = Muted, fontSize = 12.sp)
+        }
+        if (error != null && !isLoading) {
+            Text(error, color = Color(0xFFFFB4B4), fontSize = 12.sp)
+            if (transactions.isEmpty()) TextButton(onClick = onRefresh) { Text("Try again", color = Teal) }
         }
     }
 }
