@@ -33,7 +33,7 @@ import java.util.UUID
 
 private enum class BillServiceKind(val displayName: String, val customerField: String, val customerHint: String) {
     AIRTIME("Airtime purchase", "Mobile phone number", "Enter the phone number to receive airtime."),
-    DATA("Data purchase", "Mobile phone number", "Enter the phone number that will receive the data bundle."),
+    DATA("Data subscription", "Mobile phone number", "Enter the phone number that will receive the data bundle."),
     ELECTRICITY("Electricity payment", "Meter number", "Enter the electricity meter number."),
     TV("TV subscription", "Smartcard / IUC number", "Enter the decoder smartcard or IUC number."),
     EDUCATION("Education & e-PIN", "Candidate / registration number", "Enter the candidate or registration details required by the selected examination product.")
@@ -116,7 +116,7 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit
                     kind.displayName,
                     when (kind) {
                         BillServiceKind.AIRTIME -> "Buy airtime credit for a mobile phone number."
-                        BillServiceKind.DATA -> "Choose a data bundle for a mobile phone number."
+                        BillServiceKind.DATA -> "Choose a mobile data plan for a phone number."
                         BillServiceKind.ELECTRICITY -> "Pay an electricity bill or buy a meter token."
                         BillServiceKind.TV -> "Renew a supported TV decoder subscription."
                         BillServiceKind.EDUCATION -> "Buy supported examination and education PIN products."
@@ -124,7 +124,7 @@ fun BillPaymentsScreen(token: String?, onBack: () -> Unit, onHistory: () -> Unit
                     billCategoryIcon(kind),
                     kind
                 )
-            }
+            }.distinctBy { it.serviceKind }
             if (categories.isEmpty()) message = "No supported airtime, data, electricity, TV or education categories were returned by the provider."
         } catch (failure: Exception) {
             error = failure.message ?: "Monnify bill-payment services are temporarily unavailable."
