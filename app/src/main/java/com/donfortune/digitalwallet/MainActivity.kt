@@ -255,9 +255,11 @@ private fun WalletApp() {
     var biometricEnabled by remember { mutableStateOf(BiometricSecurityStore.isEnabled(context)) }
     var biometricLocked by remember { mutableStateOf(false) }
     var transactionReceipt by remember { mutableStateOf<TransactionReceipt?>(null) }
+    var selectedBillPayment by remember { mutableStateOf<BillPaymentHistoryItem?>(null) }
 
-    BackHandler(enabled = transactionReceipt != null || selectedService != null || selectedTab !in setOf("Home", "Wallet", "Services", "Profile")) {
+    BackHandler(enabled = selectedBillPayment != null || transactionReceipt != null || selectedService != null || selectedTab !in setOf("Home", "Wallet", "Services", "Profile")) {
         when {
+            selectedBillPayment != null -> selectedBillPayment = null
             transactionReceipt != null -> transactionReceipt = null
             selectedService != null -> selectedService = null
             selectedTab == "Settings" -> selectedTab = "More"
@@ -514,6 +516,10 @@ private fun WalletApp() {
             }
         ) { padding ->
             when {
+                selectedBillPayment != null -> BillPaymentReceiptScreen(
+                    item = selectedBillPayment!!,
+                    onBack = { selectedBillPayment = null }
+                )
                 transactionReceipt != null -> TransactionReceiptScreen(
                     receipt = transactionReceipt!!,
                     onBack = { transactionReceipt = null }
@@ -578,7 +584,11 @@ private fun WalletApp() {
                     }
                 }
                 else -> when (selectedTab) {
-                    "BillPaymentHistory" -> BillPaymentHistoryScreen(token = authToken!!, onBack = { selectedTab = "Services" })
+                    "BillPaymentHistory" -> BillPaymentHistoryScreen(
+                        token = authToken!!,
+                        onBack = { selectedTab = "Services" },
+                        onOpenDetails = { selectedBillPayment = it }
+                    )
                     "DeviceSessions" -> DeviceSessionsScreen(token = authToken!!, onBack = { selectedTab = "Profile" })
                     "HelpCenter" -> HelpCenterScreen(onBack = { selectedTab = "Profile" })
                     "Notifications" -> NotificationsScreen(token = authToken, onBack = { selectedTab = "Home" }, onUnreadCountChanged = { unreadNotificationCount = it })
@@ -2982,7 +2992,7 @@ private fun formatMoney(amount: Double): String =
     String.format(Locale.US, "%,.2f", amount)
 
 @Composable
-private fun BillPaymentHistoryScreen(token: String, onBack: () -> Unit) {
+private fun BillPaymentHistoryScreen(token: String, onBack: () -> Unit, onOpenDetails: (BillPaymentHistoryItem) -> Unit) {
     var items by remember(token) { mutableStateOf<List<BillPaymentHistoryItem>>(emptyList()) }
     var loading by remember(token) { mutableStateOf(true) }
     var error by remember(token) { mutableStateOf<String?>(null) }
@@ -3022,7 +3032,7 @@ private fun BillPaymentHistoryScreen(token: String, onBack: () -> Unit) {
                 Text("No bill-payment transactions found.", Modifier.padding(16.dp), color = Muted, fontSize = 13.sp)
             }
         } else items.forEach { item ->
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+            Card(Modifier.fillMaxWidth().clickable { onOpenDetails(item) }, colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
                 shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -3044,6 +3054,52 @@ private fun BillPaymentHistoryScreen(token: String, onBack: () -> Unit) {
         }
         Text("This history is read-only. It does not initiate another purchase or debit your wallet.",
             color = Muted, fontSize = 12.sp)
+    }
+}
+
+
+@Composable
+private fun BillPaymentReceiptScreen(item: BillPaymentHistoryItem, onBack: () -> Unit) {
+    val successful = item.status.equals("succeeded", true) || item.status.equals("successful", true)
+    val failed = item.status.equals("failed", true) || item.status.equals("reversed", true)
+    val statusLabel = item.status.replace('_', ' ').replaceFirstChar { it.uppercase() }
+    Column(
+        Modifier.fillMaxSize().background(Color(0xFFF5F6F8)).verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        TextButton(onClick = onBack) { Text("‹  Back to bill-payment history", color = Color(0xFF252B33)) }
+        Text("Transaction receipt", color = Color(0xFF252B33), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("MARKPAY", color = Color(0xFF10243B), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                Text("₦${formatMoney(item.amountKobo / 100.0)}", color = Color(0xFF252B33), fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Surface(color = when { successful -> Color(0xFFE6F8F3); failed -> Color(0xFFFFEEEE); else -> Color(0xFFFFF4E5) },
+                    shape = RoundedCornerShape(8.dp)) {
+                    Text(statusLabel, Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        color = when { successful -> Color(0xFF16865B); failed -> Color(0xFFB42318); else -> Color(0xFFB7791F) },
+                        fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+                Text("Bill-payment transaction", color = Color(0xFF777E87), fontSize = 12.sp)
+            }
+        }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White),
+            shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                ReceiptTableRow("Service product", item.productCode.ifBlank { "Bill payment" }, Color(0xFF4D535B))
+                ReceiptTableRow("Amount", "₦${formatMoney(item.amountKobo / 100.0)}", Color(0xFF4D535B))
+                ReceiptTableRow("Currency", item.currency, Color(0xFF4D535B))
+                ReceiptTableRow("Status", statusLabel, when { successful -> Color(0xFF16865B); failed -> Color(0xFFB42318); else -> Color(0xFFB7791F) })
+                ReceiptTableRow("Date created", item.createdAt.replace('T', ' ').take(16), Color(0xFF4D535B))
+                ReceiptTableRow("Last updated", item.updatedAt.replace('T', ' ').take(16), Color(0xFF4D535B))
+                item.completedAt?.let { ReceiptTableRow("Completed", it.replace('T', ' ').take(16), Color(0xFF4D535B)) }
+                ReceiptTableRow("Transaction reference", item.id, Color(0xFF4D535B))
+            }
+        }
+        Text("This is a transaction record, not proof of a completed bill purchase when the status is pending. The receipt is read-only and does not debit your wallet or submit another purchase.",
+            color = Color(0xFF777E87), fontSize = 12.sp)
     }
 }
 
