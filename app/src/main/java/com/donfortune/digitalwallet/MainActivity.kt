@@ -844,8 +844,23 @@ private fun WalletApp() {
                         onOpenMore = { selectedTab = "More" },
                         onOpenSettings = { selectedTab = "Settings" },
                         onLogout = {
-                            authToken?.takeUnless { isDemoSession }?.let { token -> scope.launch { runCatching { WalletApi.revokeCurrentDeviceSession(token) } } }
-                            sessionStore.clear()
+                            // Keep the encrypted, short-lived session only when this device can
+                            // authenticate biometrically. The login screen can then offer a
+                            // biometric alternative after sign-out; the session remains protected
+                            // by Android Keystore encryption and BiometricPrompt.
+                            val canUseBiometricSignIn = !isDemoSession && sessionStore.load() != null &&
+                                BiometricSecurityStore.canAuthenticate(context)
+                            if (canUseBiometricSignIn) {
+                                BiometricSecurityStore.setEnabled(context, true)
+                                biometricEnabled = true
+                            } else {
+                                authToken?.takeUnless { isDemoSession }?.let { token ->
+                                    scope.launch { runCatching { WalletApi.revokeCurrentDeviceSession(token) } }
+                                }
+                                sessionStore.clear()
+                                BiometricSecurityStore.setEnabled(context, false)
+                                biometricEnabled = false
+                            }
                             authToken = null
                             currentUser = null
                             profilePhoto = null
@@ -856,6 +871,7 @@ private fun WalletApp() {
                             serverTransactions.clear()
                             transactions.clear()
                             historyError = null
+                            biometricLocked = false
                             selectedTab = "Home"
                         }
                     )
