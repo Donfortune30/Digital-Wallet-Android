@@ -3202,7 +3202,6 @@ private fun BillPaymentReceiptScreen(token: String, item: BillPaymentHistoryItem
                 if (eventsError != null && statusEvents.isNotEmpty()) {
                     Text(eventsError!!, color = Color(0xFFB42318), fontSize = 12.sp)
                 }
-                }
             }
         }
         Text("This is a transaction record, not proof of a completed bill purchase when the status is pending. The receipt is read-only and does not debit your wallet or submit another purchase.",
