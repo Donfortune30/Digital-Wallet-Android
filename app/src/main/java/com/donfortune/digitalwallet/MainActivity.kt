@@ -3009,8 +3009,12 @@ private fun formatMoney(amount: Double): String =
 
 @Composable
 private fun BillPaymentHistoryScreen(token: String, onBack: () -> Unit, onOpenDetails: (BillPaymentHistoryItem) -> Unit) {
+    val pageSize = 30
     var items by remember(token) { mutableStateOf<List<BillPaymentHistoryItem>>(emptyList()) }
     var loading by remember(token) { mutableStateOf(true) }
+    var loadingMore by remember(token) { mutableStateOf(false) }
+    var hasMore by remember(token) { mutableStateOf(true) }
+    var nextOffset by remember(token) { mutableStateOf(0) }
     var error by remember(token) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -3018,13 +3022,34 @@ private fun BillPaymentHistoryScreen(token: String, onBack: () -> Unit, onOpenDe
         loading = true
         error = null
         try {
-            items = WalletApi.getBillPaymentHistory(token)
+            val page = WalletApi.getBillPaymentHistory(token, limit = pageSize, offset = 0)
+            items = page
+            nextOffset = page.size
+            hasMore = page.size == pageSize
         } catch (failure: Exception) {
             error = failure.message ?: "Bill-payment history could not be loaded."
         } finally {
             loading = false
         }
     }
+
+    suspend fun loadMore() {
+        if (loading || loadingMore || !hasMore) return
+        loadingMore = true
+        error = null
+        try {
+            val page = WalletApi.getBillPaymentHistory(token, limit = pageSize, offset = nextOffset)
+            val existingIds = items.mapTo(mutableSetOf()) { it.id }
+            items = items + page.filterNot { it.id in existingIds }
+            nextOffset += page.size
+            hasMore = page.size == pageSize
+        } catch (failure: Exception) {
+            error = failure.message ?: "More bill-payment history could not be loaded."
+        } finally {
+            loadingMore = false
+        }
+    }
+
     LaunchedEffect(token) { refresh() }
 
     Column(
@@ -3035,44 +3060,55 @@ private fun BillPaymentHistoryScreen(token: String, onBack: () -> Unit, onOpenDe
         TextButton(onClick = onBack) { Text("‹  Back to services", color = Teal) }
         Text("Bill-payment history", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         Text("Your recent bill-payment activity and processing status.", color = Muted, fontSize = 13.sp)
-        OutlinedButton(onClick = { scope.launch { refresh() } }, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { scope.launch { refresh() } }, enabled = !loading && !loadingMore, modifier = Modifier.fillMaxWidth()) {
             Text(if (loading) "Refreshing…" else "Refresh history", color = Ink)
         }
         if (loading && items.isEmpty()) {
             Text("Loading your bill-payment history…", color = Muted, fontSize = 13.sp)
-        } else if (error != null) {
+        } else if (items.isEmpty() && error != null) {
             Text(error!!, color = Color(0xFFFFB4B4), fontSize = 13.sp)
+            TextButton(onClick = { scope.launch { refresh() } }) { Text("Try again", color = Teal) }
         } else if (items.isEmpty()) {
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
                 shape = RoundedCornerShape(14.dp)) {
                 Text("No bill-payment transactions found.", Modifier.padding(16.dp), color = Muted, fontSize = 13.sp)
             }
-        } else items.forEach { item ->
-            Card(Modifier.fillMaxWidth().clickable { onOpenDetails(item) }, colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
-                shape = RoundedCornerShape(14.dp)) {
-                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(item.productCode.ifBlank { "Bill payment" }, color = Ink, fontWeight = FontWeight.Bold)
-                        Text(item.status.replace('_', ' ').replaceFirstChar { it.uppercase() },
-                            color = when (item.status.lowercase()) {
-                                "succeeded", "successful" -> Success
-                                "failed", "reversed" -> Color(0xFFFF8B8B)
-                                else -> Color(0xFFFFC078)
-                            }, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        } else {
+            items.forEach { item ->
+                Card(Modifier.fillMaxWidth().clickable { onOpenDetails(item) }, colors = CardDefaults.cardColors(containerColor = ElevatedSurface),
+                    shape = RoundedCornerShape(14.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(item.productCode.ifBlank { "Bill payment" }, color = Ink, fontWeight = FontWeight.Bold)
+                            Text(item.status.replace('_', ' ').replaceFirstChar { it.uppercase() },
+                                color = when (item.status.lowercase()) {
+                                    "succeeded", "successful" -> Success
+                                    "failed", "reversed" -> Color(0xFFFF8B8B)
+                                    else -> Color(0xFFFFC078)
+                                }, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
+                        BillHistoryRow("Amount", "₦" + formatMoney(item.amountKobo / 100.0))
+                        BillHistoryRow("Created", item.createdAt.replace('T', ' ').take(16))
+                        BillHistoryRow("Last updated", item.updatedAt.replace('T', ' ').take(16))
+                        item.completedAt?.let { BillHistoryRow("Completed", it.replace('T', ' ').take(16)) }
+                        Text("Reference: " + item.id, color = Muted, fontSize = 11.sp)
                     }
-                    BillHistoryRow("Amount", "₦" + formatMoney(item.amountKobo / 100.0))
-                    BillHistoryRow("Created", item.createdAt.replace('T', ' ').take(16))
-                    BillHistoryRow("Last updated", item.updatedAt.replace('T', ' ').take(16))
-                    item.completedAt?.let { BillHistoryRow("Completed", it.replace('T', ' ').take(16)) }
-                    Text("Reference: " + item.id, color = Muted, fontSize = 11.sp)
                 }
+            }
+            if (error != null) Text(error!!, color = Color(0xFFFFB4B4), fontSize = 12.sp)
+            if (hasMore) {
+                OutlinedButton(onClick = { scope.launch { loadMore() } }, enabled = !loadingMore && !loading,
+                    modifier = Modifier.fillMaxWidth()) {
+                    Text(if (loadingMore) "Loading more…" else if (error != null) "Retry loading more" else "Load more transactions", color = Ink)
+                }
+            } else {
+                Text("You've reached the end of your transaction history.", color = Muted, fontSize = 12.sp)
             }
         }
         Text("This history is read-only. It does not initiate another purchase or debit your wallet.",
             color = Muted, fontSize = 12.sp)
     }
 }
-
 
 @Composable
 private fun BillPaymentReceiptScreen(item: BillPaymentHistoryItem, onBack: () -> Unit) {
